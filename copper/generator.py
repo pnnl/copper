@@ -18,6 +18,7 @@ import logging
 
 from copper.library import *
 from copper.curves import *
+from copper.exceptions import InsufficientCapacityError
 
 location = os.path.dirname(os.path.realpath(__file__))
 chiller_lib = os.path.join(location, "data", "chiller_curves.json")
@@ -48,6 +49,13 @@ class Generator:
         self.tol = tol
         self.max_gen = max_gen
         self.max_restart = max_restart
+        if (
+            len(vars) == 0
+            and getattr(equipment, "type", "").lower() == "unitarydirectexpansion"
+        ):
+            # Capacity curves have an impact on the ratings of unitary DX equipment, modifying
+            # them by default leads to unrealistic capacities
+            vars = ["eir-f-t"]
         self.vars = vars
         self.sFac = sFac
         self.retain = retain
@@ -155,7 +163,7 @@ class Generator:
                 if verbose:
                     if self.target_alt > 0:
                         part_rating_alt = round(
-                            self.equipment.calc_rated_eff(
+                            self.calc_rating(
                                 eff_type="part",
                                 unit=self.equipment.part_eff_unit_alt,
                                 alt=True,
@@ -167,7 +175,7 @@ class Generator:
                         part_rating_alt = "n/a"
                     if self.full_eff_alt > 0:
                         full_rating_alt = round(
-                            self.equipment.calc_rated_eff(
+                            self.calc_rating(
                                 eff_type="full",
                                 unit=self.equipment.full_eff_unit_alt,
                                 alt=True,
@@ -178,7 +186,7 @@ class Generator:
                     else:
                         full_rating_alt = "n/a"
                     part_eff = round(
-                        self.equipment.calc_rated_eff(
+                        self.calc_rating(
                             eff_type="part",
                             unit=self.equipment.part_eff_unit,
                             apply_modifiers_at_full_load=True,
@@ -186,7 +194,7 @@ class Generator:
                         4,
                     )
                     full_eff = round(
-                        self.equipment.calc_rated_eff(
+                        self.calc_rating(
                             eff_type="full",
                             unit=self.equipment.full_eff_unit,
                             apply_modifiers_at_full_load=True,
@@ -194,7 +202,7 @@ class Generator:
                         4,
                     )
                     logging.info(
-                        f"GEN: {gen}, part load efficiency: {part_eff} {self.equipment.full_eff_unit.upper()}, full load efficiency: {full_eff} {self.equipment.full_eff_unit.upper()}"
+                        f"GEN: {gen}, part load efficiency: {part_eff} {(self.equipment.part_eff_unit or self.equipment.full_eff_unit).upper()}, full load efficiency: {full_eff} {self.equipment.full_eff_unit.upper()}"
                     )
                 max_gen = gen
 
@@ -207,7 +215,7 @@ class Generator:
                         gen = 0
                         restart += 1
                         part_eff = round(
-                            self.equipment.calc_rated_eff(
+                            self.calc_rating(
                                 eff_type="part",
                                 unit=self.equipment.part_eff_unit,
                                 apply_modifiers_at_full_load=True,
@@ -215,7 +223,7 @@ class Generator:
                             4,
                         )
                         full_eff = round(
-                            self.equipment.calc_rated_eff(
+                            self.calc_rating(
                                 eff_type="full",
                                 unit=self.equipment.full_eff_unit,
                                 apply_modifiers_at_full_load=True,
@@ -223,7 +231,7 @@ class Generator:
                             4,
                         )
                         logging.info(
-                            f"GEN: {gen}, part load efficiency: {part_eff} {self.equipment.full_eff_unit.upper()}, full load efficiency: {full_eff} {self.equipment.full_eff_unit.upper()}"
+                            f"GEN: {gen}, part load efficiency: {part_eff} {(self.equipment.part_eff_unit or self.equipment.full_eff_unit).upper()}, full load efficiency: {full_eff} {self.equipment.full_eff_unit.upper()}"
                         )
                     else:
                         logging.critical(
@@ -239,6 +247,19 @@ class Generator:
         logging.info("Target met after {} generations.".format(gen))
         return self.pop
 
+    def calc_rating(self, **kwargs):
+        """Calculate the rated efficiency of the equipment with its current set of curves.
+
+        :param kwargs: Arguments passed to the `calc_rated_eff` method of the equipment
+        :return: Rated efficiency, infinity if the curves do not provide enough capacity for the equipment to be rated
+        :rtype: float
+
+        """
+        try:
+            return self.equipment.calc_rated_eff(**kwargs)
+        except InsufficientCapacityError:
+            return float("inf")
+
     def is_target_met(self):
         """Check if the objective of the optimization through the algorithm have been met.
 
@@ -248,18 +269,18 @@ class Generator:
         """
         if self.equipment.type.lower() == "chiller":
             if self.equipment.set_of_curves != "":
-                part_rating = self.equipment.calc_rated_eff(
+                part_rating = self.calc_rating(
                     eff_type="part",
                     unit=self.equipment.part_eff_unit,
                     apply_modifiers_at_full_load=True,
                 )
-                full_rating = self.equipment.calc_rated_eff(
+                full_rating = self.calc_rating(
                     eff_type="full",
                     unit=self.equipment.full_eff_unit,
                     apply_modifiers_at_full_load=True,
                 )
                 if self.target_alt > 0:
-                    part_rating_alt = self.equipment.calc_rated_eff(
+                    part_rating_alt = self.calc_rating(
                         eff_type="part",
                         unit=self.equipment.part_eff_unit_alt,
                         alt=True,
@@ -268,7 +289,7 @@ class Generator:
                 else:
                     part_rating_alt = 0
                 if self.full_eff_alt > 0:
-                    full_rating_alt = self.equipment.calc_rated_eff(
+                    full_rating_alt = self.calc_rating(
                         eff_type="full",
                         unit=self.equipment.full_eff_unit_alt,
                         alt=True,
@@ -276,33 +297,33 @@ class Generator:
                     )
                 else:
                     full_rating_alt = 0
-                cap_rating = 0
-                if "cap-f-t" in self.vars:
-                    for c in self.equipment.set_of_curves:
-                        # set_of_curves
-                        if "cap" in c.out_var:
-                            cap_rating += abs(1 - c.get_out_reference(self.equipment))
             else:
                 return False
         elif self.equipment.type.lower() == "unitarydirectexpansion":
             if self.equipment.set_of_curves != "":
-                part_rating = self.equipment.calc_rated_eff(
+                part_rating = self.calc_rating(
                     eff_type="part",
                     unit=self.equipment.part_eff_unit,
                     apply_modifiers_at_full_load=True,
                 )
                 part_rating_alt = 0
                 full_rating_alt = 0
-                full_rating = self.equipment.calc_rated_eff(
+                full_rating = self.calc_rating(
                     eff_type="full",
-                    unit=self.equipment.part_eff_unit,
+                    unit=self.equipment.full_eff_unit,
                     apply_modifiers_at_full_load=True,
                 )
-                cap_rating = 0
             else:
                 return False
         else:
             raise ValueError("This type of equipment has not yet been implemented.")
+
+        # Capacity curves should be normalized
+        cap_rating = 0
+        if "cap-f-t" in self.vars:
+            for c in self.equipment.set_of_curves:
+                if "cap" in c.out_var:
+                    cap_rating += abs(1 - c.get_out_reference(self.equipment))
 
         if (
             (part_rating <= self.target * (1 + self.tol))
@@ -464,8 +485,15 @@ class Generator:
         part_load_fitnesses = [
             self.determine_part_load_fitness(curves) for curves in pop
         ]
+        # Candidates that cannot be rated have an infinite score, use a finite value that
+        # ranks them after all others: the sum of the three normalized scores is at most 3
+        max_fitness = max(
+            [score for score in part_load_fitnesses if score != float("inf")],
+            default=1.0,
+        )
         part_load_fitnesses = [
-            score / max(part_load_fitnesses) for score in part_load_fitnesses
+            score / max_fitness if score != float("inf") else 4.0
+            for score in part_load_fitnesses
         ]
 
         # Determine and normalized full load efficiency fitness
@@ -557,7 +585,7 @@ class Generator:
         # Temporary assign curve to equipment
         self.equipment.set_of_curves = set_of_curves.curves
         part_eff_score = abs(
-            self.equipment.calc_rated_eff(
+            self.calc_rating(
                 eff_type="part",
                 unit=self.equipment.part_eff_unit,
                 apply_modifiers_at_full_load=True,
@@ -566,7 +594,7 @@ class Generator:
         )
         if self.target_alt > 0:
             part_eff_score += abs(
-                self.equipment.calc_rated_eff(
+                self.calc_rating(
                     eff_type="part",
                     unit=self.equipment.part_eff_unit_alt,
                     alt=True,
@@ -587,7 +615,7 @@ class Generator:
         # Temporary assign curve to equipment
         self.equipment.set_of_curves = set_of_curves.curves
         full_eff_score = abs(
-            self.equipment.calc_rated_eff(
+            self.calc_rating(
                 eff_type="full",
                 unit=self.equipment.full_eff_unit,
                 apply_modifiers_at_full_load=True,
@@ -596,7 +624,7 @@ class Generator:
         )
         if self.equipment.full_eff_alt > 0:
             full_eff_score += abs(
-                self.equipment.calc_rated_eff(
+                self.calc_rating(
                     eff_type="full",
                     unit=self.equipment.full_eff_unit_alt,
                     alt=True,

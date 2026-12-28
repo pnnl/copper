@@ -10,6 +10,7 @@ from copper.units import *
 from copper.curves import *
 from copper.library import *
 from copper.equipment import *
+from copper.exceptions import InsufficientCapacityError
 import logging, json
 
 location = os.path.dirname(os.path.realpath(__file__))
@@ -399,7 +400,7 @@ class UnitaryDirectExpansion(Equipment):
 
         :param str eff_type: Unitary DX equipment efficiency type, currently supported `full` (full load rating)
                             and `part` (part load rating)
-        :param str unit: Efficiency unit
+        :param str unit: Unit of the returned efficiency: `cop`, `eer`, `eir`, or `kW/ton`; the full load efficiency unit is used if it is not specified (empty string)
         :param bool output_report: Indicate output report generation
         :param bool alt: Indicate the DX system alternate standard rating should be used
         :param bool apply_modifiers_at_full_load: Indicate if capacity and EIR modifiers at rated conditions will be applied at 100% load, False assumes that the performance curves are normalized at the rating conditions
@@ -431,7 +432,6 @@ class UnitaryDirectExpansion(Equipment):
 
         # Calculate capacity and efficiency degradation as a function of flow fraction
         tot_cap_flow_mod_fac = curves[high_stage_id_str]["cap-f-ff"].evaluate(1, 1)
-        eir_flow_mod_fac = curves[high_stage_id_str]["eir-f-ff"].evaluate(1, 1)
 
         # Get rated conditions
         eqp_type = self.type.lower()
@@ -445,13 +445,10 @@ class UnitaryDirectExpansion(Equipment):
         tot_cap_temp_mod_fac = curves[high_stage_id_str]["cap-f-t"].evaluate(
             eawbt, oabdt
         )
-        eir_temp_mod_fac = curves[high_stage_id_str]["eir-f-t"].evaluate(eawbt, oabdt)
         if apply_modifiers_at_full_load:
             cap_modifiers = tot_cap_temp_mod_fac * tot_cap_flow_mod_fac
-            eir_modifiers = eir_temp_mod_fac * eir_flow_mod_fac
         else:
             cap_modifiers = 1
-            eir_modifiers = 1
 
         # Calculate NET rated capacity
         net_cooling_cap_rated = (
@@ -471,7 +468,8 @@ class UnitaryDirectExpansion(Equipment):
                 net_power - self.indoor_fan_power - control_power
             )  # gross_power = compressor power + condenser power (outdoor fan)
             gross_cop = self.ref_gross_cap / gross_power
-            gross_eir = eir_modifiers / gross_cop
+            # EIR modifiers are applied when calculating the intermediate EERs
+            gross_eir = 1 / gross_cop
             if output_report:
                 logging.info(
                     f"Net cooling capacity at rated conditions: {net_cooling_cap_rated} W"
@@ -568,10 +566,16 @@ class UnitaryDirectExpansion(Equipment):
             # Update IEER
             ieer += weighting_factor[id] * intermediate_eer
 
-        # Convert efficiency to original unit unless specified
+        # Convert efficiency to the requested unit
+        if unit == "ieer":
+            # IEER is a metric, its values are expressed in EER
+            unit = "eer"
+        elif unit not in ["cop", "eer", "eir", "kW/ton"]:
+            # Unit not specified (e.g., no `part_eff_unit`), use the full load efficiency unit
+            unit = self.full_eff_unit
         if unit != "cop":
             ieer = Units(value=ieer, unit="cop")
-            ieer = ieer.conversion(new_unit=self.full_eff_unit)
+            ieer = ieer.conversion(new_unit=unit)
 
         return ieer
 
@@ -616,6 +620,7 @@ class UnitaryDirectExpansion(Equipment):
         :rtype: float
 
         """
+        stage_id_low = None
         for stage_id, capacity_ratio in enumerate(self.compressor_stages):
             # Get the rating temperatures
             _, eawbt, _, _ = self.get_rated_temperatures()
@@ -652,14 +657,12 @@ class UnitaryDirectExpansion(Equipment):
                     stage_id_low = current_stage
                     stage_id_high = next_stage
                     break
-                else:
-                    if next_stage == len(self.compressor_stages):
-                        logging.error(
-                            f"The load {load} is either greater than then capacity at stage {current_stage} ({stage_capacity} kW) or larger than the capacity at stage {next_stage} ({next_stage_capacity} kW)."
-                        )
-                        raise ValueError("Interpolation cannot be performed")
-                    else:
-                        next
+
+        if stage_id_low is None:
+            raise InsufficientCapacityError(
+                f"Interpolation cannot be performed: no pair of compressor stages can meet the load ({load} kW) at a {load_fraction} load fraction, the capacity at the highest stage is {stage_capacity} kW."
+            )
+
         # Perform interpolation
         eer_low, _, actual_load_low = self.calculate_intermediate_eer(
             curves,

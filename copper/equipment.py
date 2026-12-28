@@ -93,7 +93,7 @@ class Equipment:
         :param float tol: Tolerance used by the genetic algorithm to determine if the proposed solution is acceptable
                           The lower, the more stringent
         :param int max_gen: Maximum number of generation
-        :param list() vars: List of variable to run the algorithm on
+        :param list() vars: List of variable to run the algorithm on, by default: `eir-f-t` for unitary DX equipment, all variables for other equipment
         :param float sFac: Linear fitness normalization factor, the higher the more aggressive the normalization will be
         :param float retain: Probability of retaining an individual in the next generation
         :param float random_select: Probability of randomly selecting an individual to be part of the next generation

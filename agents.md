@@ -25,15 +25,13 @@ copper/
 │   ├── schema.py               # JSON schema validation
 │   ├── units.py                # Unit conversion utilities
 │   ├── helpers.py              # Helper functions
-│   ├── i_o_process.py          # Input/output processing
+│   ├── i_o_process.py          # Placeholder (no functionality yet)
 │   ├── cli.py                  # Command-line interface
 │   ├── constants.py            # Project constants
+│   ├── exceptions.py           # Custom exceptions
 │   └── data/                   # JSON libraries of performance curves
 ├── tests/                       # Unit tests
 ├── docs/                        # Documentation source
-├── build/                       # Built documentation (HTML)
-├── applications/                # Application examples
-├── dev/                         # Development notebooks and scripts
 ├── pyproject.toml              # Poetry configuration
 ├── requirements.txt            # Pip dependencies
 └── setup.py                    # Package setup
@@ -65,7 +63,8 @@ Performance curves are mathematical representations of equipment efficiency at v
 - **best_match**: Find the single best matching curve from library
 - **nearest_neighbor**: Aggregate N nearest neighbors with weighted averaging
 - **weighted_average**: Weighted average of all library curves
-- **genetic_algorithm**: Optimize curve coefficients to match performance targets
+
+These methods only select the starting (base) curves. The genetic algorithm is not a `method` value: it always runs afterwards to match the performance targets, unless `generate_set_of_curves(agg_only=True)` is used. Base curves can also be supplied directly with `base_curves`.
 
 ## Key Classes
 
@@ -106,13 +105,13 @@ Equipment (base class)
 - **kW/ton**: Kilowatts per ton of cooling
 - **cop**: Coefficient of Performance
 - **eer**: Energy Efficiency Ratio
-- **ieer**: Integrated Energy Efficiency Ratio
-- **iplv**: Integrated Part Load Value
+- **eir**: Energy Input Ratio
+
+IEER and IPLV are part load metrics, not units. Express them in one of the units above (e.g., an IEER with `part_eff_unit="eer"`). `Units` returns values with an unrecognized efficiency unit unconverted, without raising an error.
 
 ### File Naming
 - Test files: `test_*.py`
 - Data files: `*_curves.json` for curve libraries
-- Development files in `dev/`: notebooks (`.ipynb`), scripts (`.py`), data files
 
 ## Common Workflows
 
@@ -146,9 +145,9 @@ from copper import UnitaryDirectExpansion, Generator
 dx = UnitaryDirectExpansion(
     ref_net_cap=35000,              # Net cooling capacity in Watts
     ref_cap_unit="W",
-    full_eff=3.5,                   # Full load COP
-    full_eff_unit="cop",
-    part_eff=4.2,                   # IEER
+    full_eff=11.55,                 # Full load EER
+    full_eff_unit="eer",
+    part_eff=14.8,                  # IEER
     part_eff_unit="eer",
     compressor_type="scroll"
 )
@@ -168,10 +167,13 @@ copper run input.json
 ### Genetic Algorithm Parameters
 - **pop_size**: Population size (default: 100)
 - **max_gen**: Maximum generations (default: 300)
-- **tol**: Tolerance for target matching (default: 0.005)
+- **tol**: Tolerance for target matching (default: 0.005 for `Generator`, 0.0025 for `Equipment.generate_set_of_curves()`)
 - **retain**: Fraction of best performers to retain (default: 0.2)
 - **mutate**: Mutation probability (default: 0.95)
 - **random_select**: Random selection probability (default: 0.1)
+- **vars**: Output variables of the curves to modify, e.g. `["eir-f-t"]` (default: only `eir-f-t` for DX equipment, all curves for chillers)
+- **max_restart**: Number of restarts allowed when `max_gen` is reached (default: None, no restart)
+- **random_seed**: Integer seed for reproducible results (default: None)
 
 ### Chiller Models
 - **ect_lwt**: DOE-2 model (Entering Condenser Temp, Leaving Water Temp)
@@ -181,9 +183,8 @@ copper run input.json
 - **simplified_bf**: Simplified bypass factor model (currently only supported model)
 
 ### Rating Standards
-- **ahri_550/590**: Air-cooled and water-cooled chillers
-- **ahri_340/360**: Unitary air conditioners and heat pumps
-- **ashrae_90.1**: ASHRAE Standard 90.1 compliance
+- **ahri_550/590** (IP) and **ahri_551/591** (SI): Air-cooled and water-cooled chillers
+- **ahri_340/360** (IP) and **ahri_341/361** (SI): Unitary air conditioners and heat pumps
 
 ## Dependencies
 
@@ -216,7 +217,6 @@ copper run input.json
 - **JSON**: Curve coefficients and metadata
 - **CSV**: Tabular curve data
 - **IDF**: EnergyPlus Input Data File format
-- **Excel**: Formatted reports
 
 ## Error Handling
 
@@ -254,6 +254,8 @@ copper run input.json
 - **Reference conditions**: Curves must normalize to 1.0 at reference conditions
 - **COP vs EIR**: Remember EIR = 1/COP
 - **Gross vs Net capacity**: DX equipment has both (difference is fan power)
+- **DX efficiency units**: `full_eff_unit` and `part_eff_unit` can differ. If `part_eff_unit` is not specified, `part_eff` is assumed to be in `full_eff_unit`
+- **DX capacity curves**: Adding `cap-f-t` to `vars` makes it harder to match the targets. Candidates without enough capacity to be rated raise `InsufficientCapacityError` in `calc_rated_eff()`, and the generator ranks them last
 - **Curve coefficients**: Use 1-based indexing (coeff1, coeff2, etc.)
 
 ## Configuration Files
@@ -280,7 +282,7 @@ copper run input.json
 ## Documentation
 
 - **Source**: `docs/` directory (reStructuredText)
-- **Built**: `build/` directory (HTML)
+- **Built**: `sphinx-build docs/source build` (HTML; `build/` is generated and not tracked; CI deploys it from `develop`)
 - **Hosted**: https://pnnl.github.io/copper/
 - **Includes**: API docs, tutorials, examples, methodology
 
@@ -291,5 +293,5 @@ copper run input.json
 
 ---
 
-**Last Updated**: 2026-04-02
+**Last Updated**: 2026-12-28
 **For Questions**: Open an issue on GitHub or see documentation at https://pnnl.github.io/copper/
