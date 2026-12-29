@@ -254,6 +254,7 @@ copper run input.json
 - **COP vs EIR**: Remember EIR = 1/COP
 - **Gross vs Net capacity**: DX equipment has both (difference is fan power)
 - **DX efficiency units**: `full_eff_unit` and `part_eff_unit` can differ. If `part_eff_unit` is not specified, `part_eff` is assumed to be in `full_eff_unit`
+- **Curve selection units**: Target efficiencies in `misc_attr` must be in COP. `nearest_neighbor_sort()` converts the library efficiencies to COP before comparing them
 - **DX capacity curves**: Adding `cap-f-t` to `vars` makes it harder to match the targets. Candidates without enough capacity to be rated raise `InsufficientCapacityError` in `calc_rated_eff()`, and the generator ranks them last
 - **Curve coefficients**: Use 1-based indexing (coeff1, coeff2, etc.)
 

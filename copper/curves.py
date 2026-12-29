@@ -246,7 +246,7 @@ class SetsofCurves:
     def nearest_neighbor_sort(self, target_attr=None, vars=[], N=None):
         """This function performs the weighted average and the nearest neighbor approach.
 
-        :param dict target_attr: Target attributes we want to match
+        :param dict target_attr: Target attributes we want to match, efficiencies should be expressed in COP
         :param list vars: The variables we want to use to compute our l2 score. note COP will be added
         :param int N: Indicates the number of nearest neighbors to consider. N=None for weighted_average
         :param pandas.DataFrame df: Pandas DataFrame with selected chiller names and the associated weightings
@@ -286,7 +286,12 @@ class SetsofCurves:
             for setofcurve in self.sets_of_curves:
                 data["name"] = [setofcurve.name]
                 for var in vars:
-                    data[var] = [setofcurve.eqp.__dict__[var]]
+                    value = setofcurve.eqp.__dict__[var]
+                    # Target efficiencies are expressed in COP
+                    if var in ["full_eff", "part_eff"] and value:
+                        unit = getattr(setofcurve.eqp, var + "_unit", "")
+                        value = Units(value, unit).conversion("cop")
+                    data[var] = [value]
                 df_list.append(pd.DataFrame(data))
             df = pd.concat(df_list)
 
