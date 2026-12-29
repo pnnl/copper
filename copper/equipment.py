@@ -9,6 +9,15 @@ from copper.generator import *
 
 
 class Equipment:
+    # Name of the attribute (and library field) corresponding to the reference capacity
+    ref_cap_var = None
+
+    # Output variables of the curves modified by the generator by default, all of them if empty
+    default_vars = []
+
+    # Expected sign of the gradient of the curves for each output variable
+    gradient_signs = {}
+
     def __init__(self):
         self.plotting_range = {}
         self.type = None
@@ -45,6 +54,33 @@ class Equipment:
             ]
         else:
             return [self.plotting_range[out_var]["x1_norm"], 0.0]
+
+    def set_curve_ref_attributes(self, curve):
+        """Assign equipment specific reference attributes to a new curve. Equipment that need such attributes should override this method.
+
+        :param copper.curves.Curve curve: Curve associated with the equipment
+
+        """
+        pass
+
+    def get_curve_ref_values(self, curve):
+        """Get the values of the independent variables at which a curve of the equipment was normalized.
+
+        :param copper.curves.Curve curve: Curve associated with the equipment
+        :return: List of reference values
+        :rtype: list
+
+        """
+        # Curves for the different speeds of an equipment (e.g., eir-f-t_2) use the same reference values
+        return self.get_ref_values(curve.out_var.split("_")[0])
+
+    def update_curves_ref_data(self, curves):
+        """Update the reference data of curves which were not originally defined for the equipment (e.g., aggregated curves). Equipment that need such data should override this method.
+
+        :param list curves: List of curves
+
+        """
+        pass
 
     def get_eir_ref(self, alt):
         """Get the reference EIR (energy input ratio) of equipment.

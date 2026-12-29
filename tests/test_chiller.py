@@ -306,6 +306,35 @@ class TestChiller(TestCase):
             == "ahri_550/590"
         )
 
+    def test_curve_reference_attributes(self):
+        """The reference attributes of new curves should be the ones of the chiller."""
+        for std in ["ahri_550/590", "ahri_551/591"]:
+            for condenser_type in ["water", "air"]:
+                with self.subTest(std=std, condenser_type=condenser_type):
+                    chlr = cp.Chiller(
+                        ref_cap=300,
+                        ref_cap_unit="ton",
+                        full_eff=1.2,
+                        full_eff_unit="kW/ton",
+                        compressor_type="screw",
+                        condenser_type=condenser_type,
+                        compressor_speed="constant",
+                        part_eff_ref_std=std,
+                    )
+                    curve = cp.Curve(eqp=chlr, c_type="bi_quad")
+                    self.assertEqual(curve.ref_lwt, chlr.ref_lwt)
+                    self.assertEqual(curve.ref_ect, chlr.ref_ect)
+                    self.assertEqual(curve.ref_cond_fluid_flow, 0)
+                    if condenser_type == "water":
+                        self.assertEqual(curve.ref_lct, chlr.ref_lct)
+                    else:
+                        self.assertFalse(hasattr(curve, "ref_lct"))
+
+                    # The reference values of the curve are used, not the ones of the chiller
+                    curve.out_var = "eir-f-t"
+                    curve.ref_lwt, curve.ref_ect = 5.56, 23.89
+                    self.assertEqual(chlr.get_curve_ref_values(curve), [5.56, 23.89])
+
     def test_best_match_condenser_flow_rate(self):
         """The condenser flow rate should be the one of the chiller, not of its library match."""
         for ref_cap in [100, 500, 1000]:

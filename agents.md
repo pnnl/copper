@@ -238,8 +238,12 @@ copper run input.json
 1. Inherit from `Equipment` base class
 2. Implement required methods: `calc_rated_eff()`, `get_rated_temperatures()`, `get_lib_and_filters()`
 3. Define curve types in `get_ranges()`
-4. Add library file in `copper/data/`
-5. Update `equipment_references.json` with rating standards
+4. Set the class attributes `ref_cap_var` (needed by `best_match`), `default_vars`, and `gradient_signs`
+5. If needed, override `set_curve_ref_attributes()`, `get_curve_ref_values()`, and `update_curves_ref_data()`
+6. Add library file in `copper/data/`
+7. Update `equipment_references.json` with rating standards
+
+Keep equipment specific logic in the equipment classes: `curves.py` and `generator.py` should not check the type of equipment.
 
 ### When Debugging
 1. Check `logging` output - extensive logging throughout

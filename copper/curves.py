@@ -92,27 +92,7 @@ class SetsofCurves:
                         "Normalization point not provided, the curve cannot be created."
                     )
 
-                # TODO: move assignment to Curve() class and values to Chiller() class
-                if c.eqp.model == "lct_lwt":
-                    if c.out_var == "eir-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_lct
-                    if c.out_var == "cap-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_lct
-                    if c.out_var == "eir-f-plr":
-                        c.ref_x = c.ref_lct
-                        c.ref_y = 1.0  # plr = 1.0
-                elif c.eqp.model == "ect_lwt":
-                    if c.out_var == "eir-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_ect
-                    if c.out_var == "cap-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_ect
-                    if c.out_var == "eir-f-plr":
-                        c.ref_x = 1.0  # plr = 1.0
-                        c.ref_y = 0.0  # no dependent variable
+                c.ref_x, c.ref_y = c.eqp.get_curve_ref_values(c)
 
                 norm = ranges[c.out_var]["normalization"]
                 if isinstance(norm, float):
@@ -212,16 +192,6 @@ class SetsofCurves:
                 ref_x, ref_y = norm
             new_curve.ref_x = ref_x
             new_curve.ref_y = ref_y
-            # TODO: Move following statement to Chiller class
-            if self.eqp_type.lower() == "chiller":
-                if agg_set_of_curves.model == "ect_lwt":
-                    self.ref_lwt = ref_y
-                    self.ref_ect = ref_x
-                elif agg_set_of_curves.model == "lct_lwt":
-                    self.ref_lwt = ref_y
-                    self.ref_lct = ref_x
-                else:
-                    raise ValueError("Algorithm not supported.")
 
             # Find curves coefficients
             new_curve.regression(data, list(set(avail_types[new_curve.out_var])))
@@ -231,11 +201,8 @@ class SetsofCurves:
 
             agg_set_of_curves.curves.append(new_curve)
 
-        # Determine reference condenser flow rate
-        # TODO: Move following statement to Chiller class
-        if self.eqp_type.lower() == "chiller":
-            self.eqp.set_of_curves = agg_set_of_curves.curves
-            self.eqp.set_ref_cond_flow_rate()
+        # Update the reference data specific to the equipment (e.g., condenser flow rate)
+        self.eqp.update_curves_ref_data(agg_set_of_curves.curves)
 
         return agg_set_of_curves
 
@@ -668,25 +635,8 @@ class Curve:
             self.coeff2 = 0
         self.speed = "1"
 
-        # Equipment specific charactertics
-        # TODO: move under a function in the Chiller class
-        if self.eqp.type.lower() == "chiller":
-            self.ref_evap_fluid_flow = 0
-            self.ref_cond_fluid_flow = 0
-            if self.eqp.part_eff_ref_std == "ahri_550/590":
-                self.ref_lwt = (44.0 - 32.0) * 5 / 9
-                if self.eqp.condenser_type == "water":
-                    self.ref_ect = (85.0 - 32.0) * 5 / 9
-                    self.ref_lct = (94.3 - 32.0) * 5 / 9
-                else:
-                    self.ref_ect = (95.0 - 32.0) * 5 / 9
-            elif self.eqp.part_eff_ref_std == "ahri_551/591":
-                self.ref_lwt = 7.0
-                if self.eqp.condenser_type == "water":
-                    self.ref_ect = 30.0
-                    self.ref_lct = 35
-                else:
-                    self.ref_ect = 35.0
+        # Equipment specific characteristics
+        self.eqp.set_curve_ref_attributes(self)
 
     def evaluate(self, x, y):
         """Return the output of a curve.

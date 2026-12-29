@@ -58,13 +58,8 @@ class Generator:
         self.tol = tol
         self.max_gen = max_gen
         self.max_restart = max_restart
-        if (
-            len(vars) == 0
-            and getattr(equipment, "type", "").lower() == "unitarydirectexpansion"
-        ):
-            # Capacity curves have an impact on the ratings of unitary DX equipment, modifying
-            # them by default leads to unrealistic capacities
-            vars = ["eir-f-t"]
+        if len(vars) == 0:
+            vars = list(getattr(equipment, "default_vars", []))
         self.vars = vars
         self.sFac = sFac
         self.retain = retain
@@ -134,9 +129,9 @@ class Generator:
         self.set_of_base_curves = self.base_curves[0]
         self.set_of_base_curves.eqp = self.equipment
         self.set_of_base_curves.eqp.set_of_curves = self.set_of_base_curves.curves
-        if is_library_match and self.equipment.type.lower() == "chiller":
-            # The flow rate from the library is the one of the matched chiller
-            self.equipment.set_ref_cond_flow_rate()
+        if is_library_match:
+            # The reference data from the library is the one of the matched equipment
+            self.equipment.update_curves_ref_data(self.set_of_base_curves.curves)
         self.base_curves_outputs = None
         self.base_curves_data = {}
         for curve in self.set_of_base_curves.curves:
@@ -285,56 +280,35 @@ class Generator:
         :rtype: bool
 
         """
-        if self.equipment.type.lower() == "chiller":
-            if self.equipment.set_of_curves != "":
-                part_rating = self.calc_rating(
-                    eff_type="part",
-                    unit=self.equipment.part_eff_unit,
-                    apply_modifiers_at_full_load=True,
-                )
-                full_rating = self.calc_rating(
-                    eff_type="full",
-                    unit=self.equipment.full_eff_unit,
-                    apply_modifiers_at_full_load=True,
-                )
-                if self.target_alt > 0:
-                    part_rating_alt = self.calc_rating(
-                        eff_type="part",
-                        unit=self.equipment.part_eff_unit_alt,
-                        alt=True,
-                        apply_modifiers_at_full_load=True,
-                    )
-                else:
-                    part_rating_alt = 0
-                if self.full_eff_alt > 0:
-                    full_rating_alt = self.calc_rating(
-                        eff_type="full",
-                        unit=self.equipment.full_eff_unit_alt,
-                        alt=True,
-                        apply_modifiers_at_full_load=True,
-                    )
-                else:
-                    full_rating_alt = 0
-            else:
-                return False
-        elif self.equipment.type.lower() == "unitarydirectexpansion":
-            if self.equipment.set_of_curves != "":
-                part_rating = self.calc_rating(
-                    eff_type="part",
-                    unit=self.equipment.part_eff_unit,
-                    apply_modifiers_at_full_load=True,
-                )
-                part_rating_alt = 0
-                full_rating_alt = 0
-                full_rating = self.calc_rating(
-                    eff_type="full",
-                    unit=self.equipment.full_eff_unit,
-                    apply_modifiers_at_full_load=True,
-                )
-            else:
-                return False
-        else:
-            raise ValueError("This type of equipment has not yet been implemented.")
+        if self.equipment.set_of_curves == "":
+            return False
+
+        part_rating = self.calc_rating(
+            eff_type="part",
+            unit=self.equipment.part_eff_unit,
+            apply_modifiers_at_full_load=True,
+        )
+        full_rating = self.calc_rating(
+            eff_type="full",
+            unit=self.equipment.full_eff_unit,
+            apply_modifiers_at_full_load=True,
+        )
+        part_rating_alt = 0
+        if self.target_alt > 0:
+            part_rating_alt = self.calc_rating(
+                eff_type="part",
+                unit=self.equipment.part_eff_unit_alt,
+                alt=True,
+                apply_modifiers_at_full_load=True,
+            )
+        full_rating_alt = 0
+        if self.full_eff_alt > 0:
+            full_rating_alt = self.calc_rating(
+                eff_type="full",
+                unit=self.equipment.full_eff_unit_alt,
+                alt=True,
+                apply_modifiers_at_full_load=True,
+            )
 
         # Curves should be normalized
         normalization_errors = self.get_normalization_errors(
@@ -364,32 +338,22 @@ class Generator:
         :rtype: bool
 
         """
-        if self.equipment.type.lower() == "chiller":
-            if self.equipment.set_of_curves != "":
-                grad_list = []
-                for c in self.equipment.set_of_curves:
-                    if (
-                        c.out_var == "eir-f-t"
-                        or c.out_var == "eir-f-plr"
-                        or c.out_var == "eir-f-plr-dt"
-                    ):
-                        sign_val = +1
-                    elif c.out_var == "cap-f-t":
-                        sign_val = -1
-                    else:
-                        raise ValueError("this curve output has not been implemented")
-
-                    x, y = self.set_of_base_curves.get_data_for_plotting(c, False)
-                    grad_list.append(self.compute_grad(x=x, y=y, sign_val=sign_val))
-
-                if np.all(np.asarray(grad_list)):
-                    return True
-                else:
-                    return False
-            else:
-                return False
-        else:
+        # The expected gradients are not defined for all types of equipment
+        gradient_signs = self.equipment.gradient_signs
+        if len(gradient_signs) == 0 or self.equipment.set_of_curves == "":
             return False
+
+        grad_list = []
+        for c in self.equipment.set_of_curves:
+            if c.out_var not in gradient_signs:
+                raise ValueError("this curve output has not been implemented")
+
+            x, y = self.set_of_base_curves.get_data_for_plotting(c, False)
+            grad_list.append(
+                self.compute_grad(x=x, y=y, sign_val=gradient_signs[c.out_var])
+            )
+
+        return bool(np.all(np.asarray(grad_list)))
 
     def compute_grad(self, x, y, sign_val, threshold=1e-5):
         """Check, for a single curve, if the gradient has the sign we expect. called by check_gradients.
