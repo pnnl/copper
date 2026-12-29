@@ -1,6 +1,7 @@
 from unittest import TestCase
 
 import copper as cp
+from copper.exceptions import InsufficientCapacityError
 import pickle as pkl
 import numpy as np
 import CoolProp.CoolProp as CP
@@ -34,9 +35,137 @@ class UnitaryDirectExpansion(TestCase):
 
     def test_calc_eff_ect(self):
         ieer = round(
-            self.dx_unit_dft.calc_rated_eff(unit="eer", output_report=False), 1
+            self.dx_unit_dft.calc_rated_eff(unit="cop", output_report=False), 1
         )
         self.assertTrue(5.8 == ieer, f"{ieer} is different than 5.8")
+
+    def test_calc_rated_eff_units(self):
+        # The requested unit is used even if it is different from the full load efficiency unit
+        for full_eff, full_eff_unit in [(3.5, "cop"), (11.94, "eer")]:
+            dx = cp.UnitaryDirectExpansion(
+                compressor_type="scroll",
+                ref_gross_cap=471000,
+                full_eff=full_eff,
+                full_eff_unit=full_eff_unit,
+                set_of_curves=self.lib.get_set_of_curves_by_name("D208122216").curves,
+            )
+            for eff_type in ["full", "part"]:
+                cop = dx.calc_rated_eff(eff_type=eff_type, unit="cop")
+                for unit in ["eer", "eir", "kW/ton"]:
+                    self.assertAlmostEqual(
+                        dx.calc_rated_eff(eff_type=eff_type, unit=unit),
+                        cp.Units(value=cop, unit="cop").conversion(new_unit=unit),
+                    )
+                # IEER values are expressed in EER
+                self.assertAlmostEqual(
+                    dx.calc_rated_eff(eff_type=eff_type, unit="ieer"),
+                    dx.calc_rated_eff(eff_type=eff_type, unit="eer"),
+                )
+                # Default to the full load efficiency unit when not specified
+                self.assertAlmostEqual(
+                    dx.calc_rated_eff(eff_type=eff_type, unit=""),
+                    dx.calc_rated_eff(eff_type=eff_type, unit=full_eff_unit),
+                )
+
+    @staticmethod
+    def _unit_to_generate(**kwargs):
+        return cp.UnitaryDirectExpansion(
+            compressor_type="scroll",
+            ref_net_cap=35000,
+            full_eff=11.55,
+            full_eff_unit="eer",
+            part_eff=14.8,
+            part_eff_unit="eer",
+            **kwargs,
+        )
+
+    def test_eir_modifier_applied_once(self):
+        # The EIR modifier should be proportional to the compressor and condenser power
+        dx = self._unit_to_generate(
+            set_of_curves=self.lib.get_set_of_curves_by_name("D208122216").curves
+        )
+        eir_f_t = [c for c in dx.set_of_curves if c.out_var == "eir-f-t"][0]
+
+        def power():
+            cop = dx.calc_rated_eff("full", "cop", apply_modifiers_at_full_load=True)
+            curves = dx.get_dx_curves()["1"]
+            cap = (
+                dx.ref_gross_cap
+                * curves["cap-f-t"].evaluate(dx.aew, dx.ect)
+                * curves["cap-f-ff"].evaluate(1, 1)
+            )
+            return (cap - dx.indoor_fan_power) / cop - dx.indoor_fan_power
+
+        initial_power = power()
+        for idx in range(1, eir_f_t.nb_coeffs() + 1):
+            coeff = f"coeff{idx}"
+            setattr(eir_f_t, coeff, getattr(eir_f_t, coeff) * 1.1)
+        self.assertAlmostEqual(power() / initial_power, 1.1, places=3)
+
+    def test_generation_default_vars(self):
+        for compressor_stages in [[], [0.5, 1.0]]:
+            dx = self._unit_to_generate(compressor_stages=compressor_stages)
+            set_of_curves = dx.generate_set_of_curves(
+                method="weighted_average", tol=0.01, random_seed=1
+            )
+            self.assertIsNotNone(set_of_curves)
+            for curve in set_of_curves:
+                # Curves are normalized
+                self.assertAlmostEqual(curve.get_out_reference(dx), 1.0, delta=0.03)
+                # The energy input ratio is positive at all rating temperatures
+                if curve.out_var == "eir-f-t":
+                    for temperature in [18.3, 20.0, 27.5, 35.0]:
+                        self.assertGreater(curve.evaluate(dx.aew, temperature), 0)
+
+    def test_insufficient_capacity(self):
+        for compressor_stages in [[], [0.5, 1.0]]:
+            dx = self._unit_to_generate(compressor_stages=compressor_stages)
+            gen = cp.Generator(dx, method="weighted_average")
+            gen.generate_set_of_curves(agg_only=True)
+            good = gen.set_of_base_curves
+            bad = copy.deepcopy(good)
+            for curve in bad.curves:
+                if curve.out_var == "cap-f-t":
+                    for idx in range(1, curve.nb_coeffs() + 1):
+                        coeff = f"coeff{idx}"
+                        setattr(curve, coeff, getattr(curve, coeff) * 0.3)
+
+            # The rating calculation fails explicitly
+            dx.set_of_curves = bad.curves
+            with self.assertRaises(InsufficientCapacityError):
+                dx.calc_rated_eff("part", "eer", apply_modifiers_at_full_load=True)
+
+            # The generator ranks the set of curves last instead of failing
+            gen.target, gen.full_eff = dx.part_eff, dx.full_eff
+            self.assertFalse(gen.is_target_met())
+            self.assertIs(gen.fitness_scale_grading([bad, good])[-1], bad)
+            self.assertEqual(len(gen.calc_fit([bad, bad])), 2)
+
+    def test_generation_mixed_units(self):
+        # Same targets, expressed using different units
+        full_eer, part_eer, tol = 11.55, 14.8, 0.01
+        for full_eff_unit, part_eff_unit in [("cop", "eer"), ("eer", "cop")]:
+            dx = cp.UnitaryDirectExpansion(
+                compressor_type="scroll",
+                ref_net_cap=35000,
+                full_eff=cp.Units(full_eer, "eer").conversion(full_eff_unit),
+                full_eff_unit=full_eff_unit,
+                part_eff=cp.Units(part_eer, "eer").conversion(part_eff_unit),
+                part_eff_unit=part_eff_unit,
+            )
+            set_of_curves = dx.generate_set_of_curves(
+                method="weighted_average",
+                tol=tol,
+                vars=["eir-f-t"],
+                random_seed=1,
+            )
+            self.assertIsNotNone(set_of_curves)
+            for eff_type, target in [("full", full_eer), ("part", part_eer)]:
+                eff = dx.calc_rated_eff(
+                    eff_type=eff_type, unit="cop", apply_modifiers_at_full_load=True
+                )
+                eff = cp.Units(eff, "cop").conversion("eer")
+                self.assertLessEqual(abs(eff / target - 1), tol + 1e-6)
 
     def test_check_net_gross_capacity(self):
         # Check that the difference between the gross and net capacity is the indoor fan power
@@ -378,7 +507,7 @@ class UnitaryDirectExpansion(TestCase):
         assert len(set_of_curves) == 6
 
         # Check normalization
-        assert abs(set_of_curves[0].evaluate(19.44, 35) - 0.99) < 0.01
+        assert abs(set_of_curves[0].evaluate(19.44, 35) - 1.0) < 0.01
         assert round(set_of_curves[1].evaluate(19.44, 35), 2) == 1.0
         assert round(set_of_curves[2].evaluate(1.0, 0), 2) == 1.0
         assert round(set_of_curves[3].evaluate(1.0, 0), 2) == 1.0
