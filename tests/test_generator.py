@@ -320,3 +320,71 @@ class TestAlgorithm(TestCase):
         self.assertTrue(full_eff_alt > full_eff_target_alt * (1 - tol), full_eff_alt)
         self.assertTrue(part_eff_alt < part_eff_target_alt * (1 + tol), part_eff_alt)
         self.assertTrue(part_eff_alt > part_eff_target_alt * (1 - tol), part_eff_alt)
+
+    def _crossover(self, equipment, vars):
+        """Crossover two parents for which all coefficients are respectively 1.0 and 2.0"""
+        gen = cp.Generator(
+            equipment, method="nearest_neighbor", vars=vars, random_seed=1
+        )
+        gen.generate_set_of_curves(agg_only=True)
+        parents = []
+        for value in [1.0, 2.0]:
+            parent = cp.SetofCurves()
+            parent.eqp = equipment
+            for base_curve in gen.set_of_base_curves.curves:
+                curve = cp.Curve(eqp=equipment, c_type=base_curve.type)
+                curve.out_var = base_curve.out_var
+                for i in range(1, curve.nb_coeffs() + 1):
+                    setattr(curve, f"coeff{i}", value)
+                parent.curves.append(curve)
+            parents.append(parent)
+        gen.pop = [None] * 10
+        gen.perform_crossover(list(parents))
+        self.assertEqual(len(gen.pop), 10)
+
+        # Parents are not modified
+        for parent, value in zip(gen.pop[:2], [1.0, 2.0]):
+            for curve in parent.curves:
+                self.assertEqual(set(self._coeffs(curve)), {value})
+        return gen.pop[2:]
+
+    @staticmethod
+    def _coeffs(curve):
+        return [getattr(curve, f"coeff{i}") for i in range(1, curve.nb_coeffs() + 1)]
+
+    def test_crossover(self):
+        chlr = cp.Chiller(
+            ref_cap=300,
+            ref_cap_unit="ton",
+            full_eff=0.610,
+            full_eff_unit="kW/ton",
+            part_eff=0.520,
+            part_eff_unit="kW/ton",
+            compressor_type="screw",
+            condenser_type="water",
+            compressor_speed="constant",
+        )
+        for child in self._crossover(chlr, ["eir-f-t", "eir-f-plr"]):
+            for curve in child.curves:
+                coeffs = self._coeffs(curve)
+                if curve.out_var == "cap-f-t":
+                    # Not part of the variables to modify
+                    self.assertEqual(len(set(coeffs)), 1)
+                else:
+                    # Coefficients come from both parents
+                    self.assertEqual(set(coeffs), {1.0, 2.0})
+                    self.assertNotEqual(coeffs[0], coeffs[1])
+
+    def test_crossover_part_load_fraction(self):
+        dx = cp.UnitaryDirectExpansion(
+            compressor_type="scroll",
+            ref_net_cap=35000,
+            full_eff=11.55,
+            full_eff_unit="eer",
+            part_eff=14.8,
+            part_eff_unit="eer",
+        )
+        for child in self._crossover(dx, ["eir-f-t", "plf-f-plr"]):
+            for curve in child.curves:
+                expected = 2 if curve.out_var == "eir-f-t" else 1
+                self.assertEqual(len(set(self._coeffs(curve))), expected)
