@@ -4,7 +4,7 @@ curves.py
 The curves module of Copper handles all operations and manipulation related to curves, set of curves, and sets of curves.
 """
 
-import warnings, json, os
+import copy, warnings, json, os
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
@@ -416,6 +416,17 @@ class SetofCurves:
         self.name = ""
         self.curves = []
         self.eqp = ""
+
+    def copy_curves(self):
+        """Copy the set of curves. The curves are copied but the equipment that they are associated with is not, which is much faster than a deep copy.
+
+        :return: Copy of the set of curves
+        :rtype: SetofCurves
+
+        """
+        new_set_of_curves = copy.copy(self)
+        new_set_of_curves.curves = [copy.copy(curve) for curve in self.curves]
+        return new_set_of_curves
 
     def get_data_for_plotting(self, curve, norm):
         """Retrieve equipment specific data for plotting set of curves.
