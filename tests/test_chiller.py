@@ -306,6 +306,35 @@ class TestChiller(TestCase):
             == "ahri_550/590"
         )
 
+    def test_best_match_condenser_flow_rate(self):
+        """The condenser flow rate should be the one of the chiller, not of its library match."""
+        for ref_cap in [100, 500, 1000]:
+            for model in ["ect_lwt", "lct_lwt"]:
+                with self.subTest(ref_cap=ref_cap, model=model):
+                    chlr = cp.Chiller(
+                        ref_cap=ref_cap,
+                        ref_cap_unit="ton",
+                        full_eff=0.56,
+                        full_eff_unit="kW/ton",
+                        part_eff=0.48,
+                        part_eff_unit="kW/ton",
+                        compressor_type="centrifugal",
+                        condenser_type="water",
+                        compressor_speed="variable",
+                        model=model,
+                    )
+                    gen = cp.Generator(chlr, method="best_match")
+                    gen.generate_set_of_curves(agg_only=True)
+
+                    for curve in chlr.set_of_curves:
+                        self.assertAlmostEqual(
+                            curve.ref_cond_fluid_flow, chlr.get_ref_cond_flow_rate()
+                        )
+                        # About 3 gpm/ton (1.89e-4 m3/s per ton)
+                        self.assertAlmostEqual(
+                            curve.ref_cond_fluid_flow / ref_cap, 1.89e-4, delta=1e-5
+                        )
+
     def test_capacity_units(self):
         # The same chiller should lead to the same results regardless of its capacity unit
         for model in ["ect_lwt", "lct_lwt"]:

@@ -93,8 +93,10 @@ class Generator:
         self.target_alt = self.equipment.part_eff_alt
         self.full_eff_alt = self.equipment.full_eff_alt
 
+        is_library_match = False
         if len(self.base_curves) == 0:
             if self.method == "best_match":
+                is_library_match = True
                 lib, filters = self.equipment.get_lib_and_filters()
                 self.base_curves = [lib.find_base_curves(filters, self.equipment)]
             else:
@@ -132,6 +134,9 @@ class Generator:
         self.set_of_base_curves = self.base_curves[0]
         self.set_of_base_curves.eqp = self.equipment
         self.set_of_base_curves.eqp.set_of_curves = self.set_of_base_curves.curves
+        if is_library_match and self.equipment.type.lower() == "chiller":
+            # The flow rate from the library is the one of the matched chiller
+            self.equipment.set_ref_cond_flow_rate()
         self.base_curves_outputs = None
         self.base_curves_data = {}
         for curve in self.set_of_base_curves.curves:

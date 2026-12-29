@@ -186,6 +186,14 @@ class Chiller(Equipment):
 
         return ref_cond_flow_rate
 
+    def set_ref_cond_flow_rate(self):
+        """Assign the reference condenser flow rate of the chiller to its curves. Only applicable to water-cooled chillers."""
+        if self.condenser_type == "water":
+            ref_cond_flow_rate = self.get_ref_cond_flow_rate()
+            for curve in self.set_of_curves:
+                curve.ref_cond_fluid_flow = ref_cond_flow_rate
+                curve.ref_evap_fluid_flow = 0
+
     def calc_eff_ect(self, cap_f_t, eir_f_t, eir_f_plr, eir_ref, ect, lwt, load):
         """Calculate chiller efficiency using the ECT-based model for a specific ECT and load value (percentage load).
 
