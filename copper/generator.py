@@ -18,6 +18,15 @@ import logging
 
 from copper.library import *
 from copper.curves import *
+from copper.constants import (
+    CURVE_CHANGE_WEIGHT,
+    MAINTAIN_REFERENCE_PROBABILITY,
+    MAX_COEFFICIENT_ATTEMPTS,
+    MAX_FITNESS,
+    NON_PHYSICAL_PENALTY,
+    TOLERANCE_FRACTION,
+    WITHIN_TOLERANCE_WEIGHT,
+)
 from copper.exceptions import InsufficientCapacityError
 
 location = os.path.dirname(os.path.realpath(__file__))
@@ -64,6 +73,7 @@ class Generator:
         self.bounds = bounds
         self.base_curves = base_curves
         self.scores = {}
+        self.base_curves_outputs = None
 
         self.num_nearest_neighbors = num_nearest_neighbors
 
@@ -122,6 +132,7 @@ class Generator:
         self.set_of_base_curves = self.base_curves[0]
         self.set_of_base_curves.eqp = self.equipment
         self.set_of_base_curves.eqp.set_of_curves = self.set_of_base_curves.curves
+        self.base_curves_outputs = None
         self.base_curves_data = {}
         for curve in self.set_of_base_curves.curves:
             self.base_curves_data[
@@ -320,12 +331,10 @@ class Generator:
         else:
             raise ValueError("This type of equipment has not yet been implemented.")
 
-        # Capacity curves should be normalized
-        cap_rating = 0
-        if "cap-f-t" in self.vars:
-            for c in self.equipment.set_of_curves:
-                if "cap" in c.out_var:
-                    cap_rating += abs(1 - c.get_out_reference(self.equipment))
+        # Curves should be normalized
+        normalization_errors = self.get_normalization_errors(
+            self.equipment.set_of_curves
+        )
 
         if (
             (part_rating <= self.target * (1 + self.tol))
@@ -336,8 +345,7 @@ class Generator:
             and (full_rating >= self.full_eff * (1 - self.tol))
             and (full_rating_alt <= self.full_eff_alt * (1 + self.tol))
             and (full_rating_alt >= self.full_eff_alt * (1 - self.tol))
-            and (cap_rating <= self.tol)
-            and (cap_rating >= -self.tol)
+            and all(error <= self.tol for error in normalization_errors)
             # and self.check_gradients()
         ):
             return True
@@ -458,21 +466,19 @@ class Generator:
                     "coeff2",
                     self.equipment.degradation_coefficient,
                 )
-            elif len(self.vars) == 0 or curve.out_var in self.vars:
-                for idx in range(1, 11):
-                    try:
-                        negative_values_check = False
-                        while not negative_values_check:
-                            setattr(
-                                curve,
-                                "coeff{}".format(idx),
-                                getattr(curve, "coeff{}".format(idx))
-                                + self.get_random(),
-                            )
-                            if curve.evaluate(curve.ref_x, curve.ref_y) >= 0:
-                                negative_values_check = True
-                    except:
-                        pass
+            elif self.is_modified(curve):
+                for idx in range(1, curve.nb_coeffs() + 1):
+                    name = "coeff{}".format(idx)
+                    coeff = getattr(curve, name)
+                    # Always start from the initial coefficient, accumulating random values
+                    # until the output is not negative could take an unlimited number of
+                    # attempts
+                    for _ in range(MAX_COEFFICIENT_ATTEMPTS):
+                        setattr(curve, name, coeff + self.get_random())
+                        if curve.get_out_reference(self.equipment) >= 0:
+                            break
+                    else:
+                        setattr(curve, name, coeff)
         return new_curves
 
     def identify_individual(self, set_of_curves):
@@ -506,51 +512,34 @@ class Generator:
                 if key in previous_scores:
                     self.scores[key] = previous_scores[key]
                 else:
-                    self.scores[key] = (
-                        self.determine_part_load_fitness(curves),
-                        self.determine_full_load_fitness(curves),
+                    fitness = (
+                        self.determine_part_load_fitness(curves)
+                        + self.determine_full_load_fitness(curves)
+                        + self.determine_normalization_fitness(curves)
+                        + self.determine_curve_change_fitness(curves)
                     )
+                    # Also handles individuals for which the fitness is not a number
+                    self.scores[key] = fitness if fitness < MAX_FITNESS else MAX_FITNESS
 
-        # Determine and normalized part load efficiency fitness
-        part_load_fitnesses = [self.scores[key][0] for key in keys]
-        # Candidates that cannot be rated have an infinite score, use a finite value that
-        # ranks them after all others: the sum of the three normalized scores is at most 3
-        max_fitness = max(
-            [score for score in part_load_fitnesses if score != float("inf")],
-            default=1.0,
+        return [self.scores[key] for key in keys]
+
+    def determine_error_fitness(self, value, target):
+        """Determine a fitness score based on the relative error between a value and its target.
+        There is almost no benefit in reducing an error that is already within the tolerance. Otherwise, individuals that perfectly meet some of the targets are favored over the ones that are close to meeting all of them.
+
+        :param float value: Value
+        :param float target: Target
+        :return: Fitness score
+        :rtype: float
+
+        """
+        error = abs(value - target)
+        if target != 0:
+            error /= abs(target)
+        return (
+            max(0.0, error - TOLERANCE_FRACTION * self.tol)
+            + WITHIN_TOLERANCE_WEIGHT * error
         )
-        part_load_fitnesses = [
-            score / max_fitness if score != float("inf") else 4.0
-            for score in part_load_fitnesses
-        ]
-
-        # Determine and normalized full load efficiency fitness
-        full_load_fitnesses = [self.scores[key][1] for key in keys]
-        full_load_fitnesses = [
-            score / max(full_load_fitnesses) for score in full_load_fitnesses
-        ]
-
-        # Determine and normalized "normalization" fitness
-        if len(self.vars) > 1:
-            normalization_fitnesses = [
-                self.determine_normalization_fitness(curves) for curves in pop
-            ]
-            if max(normalization_fitnesses) > 0:
-                normalization_fitnesses = [
-                    score / max(normalization_fitnesses)
-                    for score in normalization_fitnesses
-                ]
-        else:
-            normalization_fitnesses = [0.0 for curves in pop]
-
-        # Sum fitness scores
-        overall_fitnesses = [
-            sum(x)
-            for x in zip(
-                *[part_load_fitnesses, full_load_fitnesses, normalization_fitnesses]
-            )
-        ]
-        return overall_fitnesses
 
     def fitness_scale_grading(self, pop, scaling=True):
         """Calculate fitness, scale, and grade for a population.
@@ -582,7 +571,8 @@ class Generator:
         pop_graded = self.fitness_scale_grading(pop)
 
         # Retain best performers as parents
-        retain_length = int(len(pop_graded) * self.retain)
+        # At least two parents are needed for the crossover: this one and the best performer
+        retain_length = max(1, int(len(pop_graded) * self.retain))
         parents = pop_graded[:retain_length]
 
         # Randomly add other individuals to
@@ -595,6 +585,9 @@ class Generator:
         for idx, individual in enumerate(parents):
             if self.mutate > random.random():
                 parents[idx] = self.perform_mutation(individual)
+
+        # Keep the best performer as is
+        parents.append(pop_graded[0])
 
         # Crossover parents to create children
         self.perform_crossover(parents)
@@ -610,23 +603,23 @@ class Generator:
         """
         # Temporary assign curve to equipment
         self.equipment.set_of_curves = set_of_curves.curves
-        part_eff_score = abs(
+        part_eff_score = self.determine_error_fitness(
             self.calc_rating(
                 eff_type="part",
                 unit=self.equipment.part_eff_unit,
                 apply_modifiers_at_full_load=True,
-            )
-            - self.target
+            ),
+            self.target,
         )
         if self.target_alt > 0:
-            part_eff_score += abs(
+            part_eff_score += self.determine_error_fitness(
                 self.calc_rating(
                     eff_type="part",
                     unit=self.equipment.part_eff_unit_alt,
                     alt=True,
                     apply_modifiers_at_full_load=True,
-                )
-                - self.target_alt
+                ),
+                self.target_alt,
             )
         return part_eff_score
 
@@ -640,23 +633,23 @@ class Generator:
         """
         # Temporary assign curve to equipment
         self.equipment.set_of_curves = set_of_curves.curves
-        full_eff_score = abs(
+        full_eff_score = self.determine_error_fitness(
             self.calc_rating(
                 eff_type="full",
                 unit=self.equipment.full_eff_unit,
                 apply_modifiers_at_full_load=True,
-            )
-            - self.equipment.full_eff
+            ),
+            self.equipment.full_eff,
         )
         if self.equipment.full_eff_alt > 0:
-            full_eff_score += abs(
+            full_eff_score += self.determine_error_fitness(
                 self.calc_rating(
                     eff_type="full",
                     unit=self.equipment.full_eff_unit_alt,
                     alt=True,
                     apply_modifiers_at_full_load=True,
-                )
-                - self.equipment.full_eff_alt
+                ),
+                self.equipment.full_eff_alt,
             )
         return full_eff_score
 
@@ -668,13 +661,84 @@ class Generator:
         :rtype: float
 
         """
-        # Temporary assign curve to equipment
-        self.equipment.set_of_curves = set_of_curves.curves
-        curve_normal_score = 0
-        for c in set_of_curves.curves:
-            if c.out_var in self.vars:
-                curve_normal_score += abs(1 - c.get_out_reference(self.equipment))
-        return curve_normal_score
+        return sum(
+            self.determine_error_fitness(1.0 + error, 1.0)
+            for error in self.get_normalization_errors(set_of_curves.curves)
+        )
+
+    def get_normalization_errors(self, curves):
+        """Get the normalization error of the curves that are modified by the algorithm. When only one type of curve is modified, and it is not a capacity curve, its normalization is already constrained by the full load efficiency target.
+
+        :param list curves: List of curves
+        :return: Absolute difference between the output of each curve at reference conditions and 1.0
+        :rtype: list
+
+        """
+        modified_curves = [curve for curve in curves if self.is_modified(curve)]
+        out_vars = set(curve.out_var for curve in modified_curves)
+        if len(out_vars) == 1 and not any("cap" in out_var for out_var in out_vars):
+            return []
+        return [
+            abs(1.0 - curve.get_out_reference(self.equipment))
+            for curve in modified_curves
+        ]
+
+    def is_modified(self, curve):
+        """Check if a curve is modified by the algorithm.
+
+        :param copper.curves.Curve curve: Curve
+        :return: True if the curve is modified by the algorithm
+        :rtype: bool
+
+        """
+        return len(self.vars) == 0 or curve.out_var in self.vars
+
+    def get_base_curves_outputs(self):
+        """Get the outputs of the base set of curves over the applicable ranges of their independent variables.
+
+        :return: For each curve, list of tuples made of the independent variables and the corresponding output
+        :rtype: list
+
+        """
+        ranges = self.equipment.get_ranges()
+        base_curves_outputs = []
+        for curve in self.set_of_base_curves.curves:
+            outputs = []
+            if self.is_modified(curve):
+                points = [
+                    np.linspace(var_min, var_max, 5).tolist()
+                    for var_min, var_max in ranges[curve.out_var]["vars_range"]
+                ]
+                if len(points) == 1:
+                    points.append([0.0])
+                outputs = [
+                    (x, y, curve.evaluate(x, y)) for x in points[0] for y in points[1]
+                ]
+            base_curves_outputs.append(outputs)
+        return base_curves_outputs
+
+    def determine_curve_change_fitness(self, set_of_curves):
+        """Determine the fitness of a set of curves based on how different it is from the base set of curves. The ratings only depend on a few operating conditions, this prevents the curves from being unrealistic at other conditions.
+
+        :param copper.curves.SetofCurves set_of_curves: Set of curves
+        :return: Fitness score
+        :rtype: float
+
+        """
+        if self.base_curves_outputs is None:
+            self.base_curves_outputs = self.get_base_curves_outputs()
+
+        max_change = 0.0
+        physical = True
+        for curve, base_outputs in zip(set_of_curves.curves, self.base_curves_outputs):
+            for x, y, base_output in base_outputs:
+                output = curve.evaluate(x, y)
+                max_change = max(max_change, abs(output - base_output))
+                if output <= 0 < base_output:
+                    physical = False
+        return CURVE_CHANGE_WEIGHT * max_change + (
+            0.0 if physical else NON_PHYSICAL_PENALTY
+        )
 
     def scale_fitnesses(self, fitnesses, pop, scaling=True):
         """Scale the fitness scores to prevent best performers from dragging the whole population to a local extremum.
@@ -759,13 +823,20 @@ class Generator:
                     "coeff2",
                     self.equipment.degradation_coefficient,
                 )
-            elif len(self.vars) == 0 or curve.out_var in self.vars:
+            elif self.is_modified(curve):
                 idx = random.randint(1, curve.nb_coeffs())
+                reference_output = curve.get_out_reference(self.equipment)
                 setattr(
                     curve,
                     "coeff{}".format(idx),
                     getattr(curve, "coeff{}".format(idx)) + self.get_random(),
                 )
+                # Adjust the constant to change the shape of the curve without changing
+                # its output at reference conditions
+                if random.random() < MAINTAIN_REFERENCE_PROBABILITY:
+                    curve.coeff1 += reference_output - curve.get_out_reference(
+                        self.equipment
+                    )
         return new_individual
 
     def perform_crossover(self, parents):

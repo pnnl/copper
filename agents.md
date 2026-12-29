@@ -268,10 +268,10 @@ copper run input.json
 
 ### Genetic Algorithm Flow
 1. Generate initial population by randomly modifying base curves
-2. Calculate fitness (distance from target efficiency)
-3. Select best performers
-4. Crossover and mutation to create new generation
-5. Repeat until target met or max generations reached
+2. Calculate fitness: relative errors beyond the tolerance (efficiency targets, and normalization when several types of curves are modified), plus a small penalty for differences from the base curves and a large one for non-physical (zero or negative) values
+3. Select best performers; the best one is always kept as is
+4. Mutation and crossover to create new generation; half of the mutations maintain the output of the curve at reference conditions
+5. Repeat until targets are met (efficiencies, and normalization when capacity curves or several types of curves are modified) or max generations reached
 
 ### Curve Aggregation
 1. Find similar equipment in library using filters
