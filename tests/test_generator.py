@@ -446,3 +446,170 @@ class TestAlgorithm(TestCase):
             for curve in child.curves:
                 expected = 2 if curve.out_var == "eir-f-t" else 1
                 self.assertEqual(len(set(self._coeffs(curve))), expected)
+
+    def test_error_fitness(self):
+        gen = self._get_generator()
+        # Differences between errors within the tolerance are negligible
+        within = gen.determine_error_fitness(1 + 0.5 * gen.tol, 1.0)
+        self.assertLess(within, 0.01 * gen.tol)
+        # Meeting all targets is better than perfectly meeting one and missing another
+        balanced = 2 * within
+        unbalanced = gen.determine_error_fitness(
+            1.0, 1.0
+        ) + gen.determine_error_fitness(1 + 2 * gen.tol, 1.0)
+        self.assertLess(balanced, unbalanced)
+        # Errors are relative to the target
+        self.assertAlmostEqual(
+            gen.determine_error_fitness(1.1, 1.0), gen.determine_error_fitness(11, 10)
+        )
+
+    def test_curve_change_fitness(self):
+        gen = self._get_generator()
+        base = gen.set_of_base_curves
+        self.assertEqual(gen.determine_curve_change_fitness(base), 0.0)
+
+        # The fitness increases with the difference from the base set of curves
+        fitnesses = []
+        for change in [0.1, 0.2]:
+            changed = base.copy_curves()
+            changed.curves[0].coeff1 += change
+            fitnesses.append(gen.determine_curve_change_fitness(changed))
+        self.assertGreater(fitnesses[0], 0.0)
+        self.assertGreater(fitnesses[1], fitnesses[0])
+
+        # Curves with negative values are heavily penalized
+        negative = base.copy_curves()
+        negative.curves[0].coeff1 -= 2.0
+        self.assertGreater(gen.determine_curve_change_fitness(negative), 1.0)
+
+    def test_mutation_maintains_reference(self):
+        gen = self._get_generator()
+        gen.vars = ["eir-f-t"]
+        base = gen.set_of_base_curves
+        idx = [c.out_var for c in base.curves].index("eir-f-t")
+        initial = base.curves[idx].get_out_reference(gen.equipment)
+        for probability, maintained in [(1.0, True), (0.0, False)]:
+            with patch("copper.generator.MAINTAIN_REFERENCE_PROBABILITY", probability):
+                outputs = [
+                    gen.perform_mutation(base)
+                    .curves[idx]
+                    .get_out_reference(gen.equipment)
+                    for _ in range(20)
+                ]
+            max_change = max(abs(output - initial) for output in outputs)
+            self.assertEqual(max_change < 1e-9, maintained)
+
+    def test_best_performer_is_kept(self):
+        gen = self._get_generator()
+        gen.target, gen.target_alt = gen.equipment.part_eff, 0
+        gen.pop = gen.generate_population([gen.set_of_base_curves])
+        best_fitness = min(gen.calc_fit(gen.pop))
+        for _ in range(10):
+            gen.evolve_population(gen.pop)
+            self.assertEqual(len(gen.pop), gen.pop_size)
+            fitness = min(gen.calc_fit(gen.pop))
+            self.assertLessEqual(fitness, best_fitness)
+            best_fitness = fitness
+
+    def test_two_targets(self):
+        for seed in [1, 2, 3]:
+            chlr = cp.Chiller(
+                ref_cap=300,
+                ref_cap_unit="ton",
+                full_eff=0.65,
+                full_eff_unit="kW/ton",
+                part_eff=0.48,
+                part_eff_unit="kW/ton",
+                full_eff_alt=0.63,
+                full_eff_unit_alt="kW/ton",
+                part_eff_alt=0.47,
+                part_eff_unit_alt="kW/ton",
+                part_eff_ref_std_alt="ahri_551/591",
+                compressor_type="screw",
+                condenser_type="water",
+                compressor_speed="constant",
+            )
+            set_of_curves = chlr.generate_set_of_curves(
+                vars=["eir-f-t", "eir-f-plr"],
+                method="nearest_neighbor",
+                tol=0.005,
+                random_seed=seed,
+            )
+            self.assertIsNotNone(set_of_curves)
+
+    def test_individual_number_of_attempts(self):
+        gen = self._get_generator()
+        base = gen.set_of_base_curves
+        nb_coeffs = sum(curve.nb_coeffs() for curve in base.curves)
+        with patch.object(gen, "get_random", wraps=gen.get_random) as get_random:
+            for _ in range(500):
+                get_random.reset_mock()
+                individual = gen.individual([base])
+                self.assertLess(get_random.call_count, 10 * nb_coeffs)
+                for curve in individual.curves:
+                    self.assertGreaterEqual(curve.get_out_reference(gen.equipment), 0)
+
+        # Coefficients are not modified if no suitable value can be found
+        with patch.object(gen, "get_random", return_value=-1e6):
+            individual = gen.individual([base])
+        self.assertEqual(
+            gen.identify_individual(individual), gen.identify_individual(base)
+        )
+
+    def test_small_population(self):
+        gen = self._get_generator()
+        for pop_size in [2, 3, 5]:
+            gen = cp.Generator(
+                gen.equipment,
+                method="nearest_neighbor",
+                pop_size=pop_size,
+                max_gen=5,
+                tol=1e-9,
+                random_seed=1,
+            )
+            # Completes without meeting the target
+            self.assertIsNone(gen.generate_set_of_curves())
+
+    def test_default_vars_normalization(self):
+        # All curves are modified by default, they should all be normalized
+        for model in ["ect_lwt", "lct_lwt"]:
+            chlr = cp.Chiller(
+                ref_cap=500,
+                ref_cap_unit="ton",
+                full_eff=0.56,
+                full_eff_unit="kW/ton",
+                part_eff=0.48,
+                part_eff_unit="kW/ton",
+                compressor_type="centrifugal",
+                condenser_type="water",
+                compressor_speed="variable",
+                model=model,
+            )
+            tol = 0.005
+            set_of_curves = chlr.generate_set_of_curves(
+                method="nearest_neighbor", tol=tol, random_seed=1
+            )
+            self.assertEqual(len(set_of_curves), 3)
+            for curve in set_of_curves:
+                self.assertLessEqual(abs(curve.get_out_reference(chlr) - 1), tol)
+
+    def test_normalization_errors(self):
+        gen = self._get_generator()
+        curves = gen.set_of_base_curves.copy_curves()
+        for curve in curves.curves:
+            curve.coeff1 += 0.1
+        for vars, nb_errors in [
+            ("", 3),
+            (["eir-f-t", "eir-f-plr"], 2),
+            (["cap-f-t"], 1),
+            # Constrained by the full load efficiency target
+            (["eir-f-t"], 0),
+        ]:
+            gen.vars = vars
+            errors = gen.get_normalization_errors(curves.curves)
+            self.assertEqual(len(errors), nb_errors)
+            for error in errors:
+                self.assertAlmostEqual(error, 0.1, places=2)
+            self.assertEqual(
+                gen.determine_normalization_fitness(curves) > 0, bool(errors)
+            )

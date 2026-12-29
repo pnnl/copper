@@ -7,3 +7,4 @@
 /dist/
 *.pyc
 *pytest_cache
+.claude/settings.json
