@@ -33,8 +33,7 @@ copper/
 ├── tests/                       # Unit tests
 ├── docs/                        # Documentation source
 ├── pyproject.toml              # Poetry configuration
-├── requirements.txt            # Pip dependencies
-└── setup.py                    # Package setup
+└── requirements.txt            # Pip dependencies
 ```
 
 ## Core Concepts
@@ -261,7 +260,6 @@ copper run input.json
 ## Configuration Files
 
 - **pyproject.toml**: Poetry configuration, defines package metadata and dependencies
-- **setup.py**: Fallback setup for pip installation
 - **requirements.txt**: Pip-compatible dependency list
 
 ## Key Algorithms
