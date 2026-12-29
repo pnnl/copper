@@ -29,6 +29,20 @@ class UnitaryDirectExpansion(Equipment):
     # them by default leads to unrealistic capacities
     default_vars = ["eir-f-t"]
 
+    lib_ignored_fields = [
+        "degradation_coefficient",
+        "indoor_fan_speeds_mapping",
+        "indoor_fan_speeds",
+        "indoor_fan_curve_coef",
+        "indoor_fan_curve",
+        "indoor_fan_power_unit",
+        "control_power_unit",
+        "minimum_fan_power_fraction",
+    ]
+
+    # TODO: set to be recalculated like chillers
+    recalculate_lib_part_eff = False
+
     def __init__(
         self,
         full_eff,

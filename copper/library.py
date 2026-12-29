@@ -12,6 +12,16 @@ location = os.path.dirname(os.path.realpath(__file__))
 chiller_lib = os.path.join(location, "data", "chiller_curves.json")
 unitarydx_lib = os.path.join(location, "data", "unitarydirectexpansion_curves.json")
 
+# Fields related to the part load efficiency of an equipment
+PART_EFF_FIELDS = [
+    "part_eff",
+    "part_eff_unit",
+    "part_eff_ref_std",
+    "part_eff_alt",
+    "part_eff_unit_alt",
+    "part_eff_ref_std_alt",
+]
+
 
 class Library:
     def __init__(self, path=chiller_lib, rating_std="", export=False):
@@ -25,35 +35,10 @@ class Library:
             # Cannot calculate the part load efficiency
             # if full load efficiency is not specified
             if vals["full_eff"] is not None and vals["condenser_type"] != "hr_scroll":
-                # Get equipment properties
-                class_name = vals["eqp_type"][0].upper() + vals["eqp_type"][1:]
-                full_class_path = "copper." + class_name
-                props = inspect.getfullargspec(eval(full_class_path).__init__)[0]
-                if "self" in props:
-                    props.remove("self")
-
                 # Set the equipment properties
                 # using values from the library
-                obj_args = {}
-                for p in props:
-                    if (
-                        not "part_eff" in p
-                        and not "set_of_curves" in p
-                        and not "alt" in p
-                        and not "degradation_coefficient" in p
-                        and not "indoor_fan_speeds_mapping" in p
-                        and not "indoor_fan_speeds" in p
-                        and not "indoor_fan_curve_coef" in p
-                        and not "indoor_fan_curve" in p
-                        and not "indoor_fan_power_unit" in p
-                        and not "control_power_unit" in p
-                        and not "minimum_fan_power_fraction" in p
-                    ):
-                        obj_args[p] = vals[p]
-                    elif (
-                        p == "part_eff" and class_name == "UnitaryDirectExpansion"
-                    ):  # TODO: set to be recalculated like chillers
-                        org_part_eff = vals[p]
+                eqp_class = self.get_eqp_class(vals)
+                obj_args = self.get_eqp_args(vals)
 
                 # Temporarily set the part load efficiency to the
                 # full load efficiency, units are assumed to be
@@ -61,21 +46,19 @@ class Library:
                 obj_args["part_eff_unit"] = vals["full_eff_unit"]
                 obj_args["part_eff"] = vals["full_eff"]
 
-                # Create instance of the equipment
-                obj = eval(full_class_path)(**obj_args)
-
                 # Retrieve curves for library item
-                obj_args["set_of_curves"] = self.get_set_of_curves_by_name(item).curves
+                set_of_curves = self.get_set_of_curves_by_name(item)
+                obj_args["set_of_curves"] = set_of_curves.curves
 
                 if export:
-                    self.get_set_of_curves_by_name(item).export("./curves", fmt="idf")
+                    set_of_curves.export("./curves", fmt="idf")
 
                 # Set rating Stds
                 if self.rating_std != "":
                     obj_args["part_eff_ref_std"] = self.rating_std
 
-                # Update instance of the equipment
-                obj = eval(full_class_path)(**obj_args)
+                # Create instance of the equipment
+                obj = eqp_class(**obj_args)
 
                 # Compute part load efficiency
                 part_eff = obj.calc_rated_eff(
@@ -85,11 +68,7 @@ class Library:
                 # Set part load efficiency if
                 # the calculation was successful
                 if part_eff > -999:
-                    if (
-                        class_name == "UnitaryDirectExpansion"
-                    ):  # TODO: set to be recalculated like chillers
-                        vals["part_eff"] = org_part_eff
-                    else:
+                    if eqp_class.recalculate_lib_part_eff:
                         vals["part_eff"] = part_eff
                     vals["part_eff_unit"] = vals["full_eff_unit"]
                 else:
@@ -98,6 +77,39 @@ class Library:
                     if "part_eff_unit" in vals.keys():
                         del vals["part_eff_unit"]
 
+    def get_eqp_class(self, data):
+        """Get the class corresponding to the type of an equipment from the library.
+
+        :param dict data: Equipment data in a dict format
+        :return: Equipment class (e.g. copper.chiller.Chiller)
+        :rtype: type
+
+        """
+        return getattr(copper, data["eqp_type"][0].upper() + data["eqp_type"][1:])
+
+    def get_eqp_args(self, data):
+        """Get the arguments needed to create an equipment using data from the library.
+        The curves, the part load efficiency, and the fields listed in `lib_ignored_fields` by the equipment class are not included.
+
+        :param dict data: Equipment data in a dict format
+        :return: Arguments of the equipment class and their values
+        :rtype: dict
+
+        """
+        eqp_class = self.get_eqp_class(data)
+        ignored_fields = [
+            "self",
+            "set_of_curves",
+            *PART_EFF_FIELDS,
+            *eqp_class.lib_ignored_fields,
+        ]
+
+        return {
+            arg: data[arg]
+            for arg in inspect.getfullargspec(eqp_class.__init__).args
+            if arg not in ignored_fields
+        }
+
     def load_obj(self, data):
         """Load data for equipment from the library.
 
@@ -105,30 +117,9 @@ class Library:
         :return: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
 
         """
-        # Get equipment properties
-        class_name = data["eqp_type"][0].upper() + data["eqp_type"][1:]
-        full_class_path = "copper." + class_name
-        props = inspect.getfullargspec(eval(full_class_path).__init__)[0]
-        props.remove("self")
-
         # Set the equipment properties
         # using values from the library
-        obj_args = {}
-        for p in props:
-            if (
-                not "part_eff" in p
-                and not "set_of_curves" in p
-                and not "alt" in p
-                and not "degradation_coefficient" in p
-                and not "indoor_fan_speeds_mapping" in p
-                and not "indoor_fan_speeds" in p
-                and not "indoor_fan_curve_coef" in p
-                and not "indoor_fan_curve" in p
-                and not "indoor_fan_power_unit" in p
-                and not "control_power_unit" in p
-                and not "minimum_fan_power_fraction" in p
-            ):
-                obj_args[p] = data[p]
+        obj_args = self.get_eqp_args(data)
 
         # Temporarily set the part load efficiency to the
         # full load efficiency, units are assumed to be
@@ -137,9 +128,7 @@ class Library:
         obj_args["part_eff"] = data["full_eff"]
 
         # Create instance of the equipment
-        obj = eval(full_class_path)(**obj_args)
-
-        return obj
+        return self.get_eqp_class(data)(**obj_args)
 
     def content(self):
         """Content of a library in a dict format.
@@ -188,51 +177,17 @@ class Library:
         # Retrieve identified equipment's sets of curves from the library
         for name, props in eqp_match.items():
             c_set = SetofCurves()
-            class_name = props["eqp_type"][0].upper() + props["eqp_type"][1:]
-            full_class_path = "copper." + class_name
-            # Get equipment properties
-            eqp_class_info = inspect.getfullargspec(eval(full_class_path).__init__)
-            sign_eqp_class = inspect.signature(eval(full_class_path).__init__)
-            eqp_props = eqp_class_info[0]
-            eqp_props.remove("self")
-
-            # List of properties that should get defaulted
-            prop_to_default = [
-                "part_eff_ref_std",
-                "indoor_fan_speeds_mapping",
-                "indoor_fan_speeds",
-                "indoor_fan_curve_coef",
-                "indoor_fan_power_unit",
-                "control_power_unit",
-            ]
 
             # Set the equipment properties
             # using values from the library
-            obj_args = {}
-            for p in eqp_props:
-                if not "set_of_curves" in p:
-                    if part_eff_flag and "part_eff" in p:
-                        if p in props.keys():
-                            obj_args[p] = props[p]
-                    elif p in prop_to_default:
-                        obj_args[p] = sign_eqp_class.parameters[p].default
-                    elif (
-                        "part_eff" in p
-                        or "alt" in p
-                        or "degradation_coefficient" in p
-                        or "indoor_fan_curve_coef" in p
-                        or "indoor_fan_curve" in p
-                        or "indoor_fan_power_unit" in p
-                        or "control_power_unit" in p
-                        or "minimum_fan_power_fraction" in p
-                    ):
-                        pass
-                    else:
-                        obj_args[p] = props[p]
+            obj_args = self.get_eqp_args(props)
+            if part_eff_flag:
+                for field in PART_EFF_FIELDS:
+                    if field in props.keys():
+                        obj_args[field] = props[field]
 
             # Create instance of the equipment
-            obj = eval(full_class_path)(**obj_args)
-            c_set.eqp = obj
+            c_set.eqp = self.get_eqp_class(props)(**obj_args)
 
             # Retrieve all attributes of the sets of curves object
             for c_att in list(c_set.__dict__):
@@ -369,7 +324,7 @@ class Library:
                     self.get_best_match(eqp, eqp_match)
                 )
             else:
-                return self.get_set_of_curves_by_name(eqp_match)
+                return self.get_set_of_curves_by_name(next(iter(eqp_match)))
         else:
             raise ValueError(
                 "Could not find a set of curves that matches the specified properties."

@@ -28,6 +28,7 @@ class Chiller(Equipment):
         "eir-f-plr-dt": 1,
         "cap-f-t": -1,
     }
+    lib_ignored_fields = ["full_eff_alt", "full_eff_unit_alt"]
 
     def __init__(
         self,
