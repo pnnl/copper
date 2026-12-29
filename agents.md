@@ -258,7 +258,11 @@ Keep equipment specific logic in the equipment classes: `curves.py`, `generator.
 - **Reference conditions**: Curves must normalize to 1.0 at reference conditions
 - **COP vs EIR**: Remember EIR = 1/COP
 - **Gross vs Net capacity**: DX equipment has both (difference is fan power)
-- **DX efficiency units**: `full_eff_unit` and `part_eff_unit` can differ. If `part_eff_unit` is not specified, `part_eff` is assumed to be in `full_eff_unit`
+- **Net efficiency**: DX `full_eff` and `part_eff` are net efficiencies (indoor fan included). Chillers have no net/gross distinction. Inputs, defaults, and assumptions are documented in `docs/source/Inputs and Assumptions.rst`, update it when inputs change
+- **DX efficiency units**: `full_eff_unit` and `part_eff_unit` can differ. If `part_eff_unit` is not specified, `part_eff` is assumed to be in `full_eff_unit`. This also applies to chillers
+- **Missing part load efficiency**: Generating curves without `part_eff` raises a `ValueError`, unless `agg_only=True`
+- **DX fan and control power**: Converted to kW when the equipment is created, `indoor_fan_power_unit` is always `kW` afterwards
+- **CLI schemas**: Keep the `method` values in `copper/data/schema/` in sync with the ones supported by `Generator`
 - **Curve selection units**: Target efficiencies in `misc_attr` must be in COP. `nearest_neighbor_sort()` converts the library efficiencies to COP before comparing them
 - **DX library speeds**: `get_lib_and_filters()` only keeps the library equipment with the highest number of speeds (`nb_speeds`, determined when the library is loaded) that does not exceed the number of stages of the unit. Stages without curves use the ones of the closest lower stage
 - **DX ratings**: Capacity modifiers apply to the gross capacity; the fan power is then subtracted to get the net capacity

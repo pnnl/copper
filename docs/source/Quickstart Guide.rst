@@ -22,7 +22,7 @@ We start by importing the necessary packages:
     import copper as cp
     import matplotlib.pyplot as plt
 
-Next, we define the chiller. In this example, the chiller is a 300 ton constant speed water-cooled screw chiller with a targeted efficiency of 0.650 kW/ton and an integrated part load value (IPLV) of 0.480 kW/ton. The chiller will be simulated using the entering condenser temperature model included in `EnergyPlus`_ and documented in the `engineering manual`_. **Copper** assumes by default that the rated conditions follow AHRI Standard 550/590. *Note: Curves can also be generated for AHRI Standard 551/591 or both 550/590 and 551/591.*
+Next, we define the chiller. In this example, the chiller is a 300 ton constant speed water-cooled screw chiller with a targeted efficiency of 0.610 kW/ton and an integrated part load value (IPLV) of 0.520 kW/ton. The chiller will be simulated using the entering condenser temperature model included in `EnergyPlus`_ and documented in the `engineering manual`_. **Copper** assumes by default that the rated conditions follow AHRI Standard 550/590. All inputs are described in :doc:`Inputs and Assumptions`. *Note: Curves can also be generated for AHRI Standard 551/591 or both 550/590 and 551/591.*
 
 .. sourcecode:: python
 
@@ -91,7 +91,7 @@ Using **Copper**'s command line interface
 
 **Copper** can be used via command line interface (CLI). A JSON file including the targeted equipment characteristics and functions to be called must be created and passed as an argument.
 
-In this example we generate performance curves for a 300-ton constant speed water-cooled screw chiller with a targeted efficiency of 0.650 kW/ton and an IPLV of 0.480 kW/ton. The chiller will be simulated using the entering condenser temperature model included in `EnergyPlus`_.
+In this example we generate performance curves for a 300-ton constant speed water-cooled screw chiller with a targeted efficiency of 0.610 kW/ton and an IPLV of 0.520 kW/ton. The chiller will be simulated using the entering condenser temperature model included in `EnergyPlus`_.
 
 First, we create the JSON input file.
 
@@ -128,7 +128,7 @@ First, we create the JSON input file.
         ]
     }
 
-Next we let's generate the curves using the CLI by running the following command in a command prompt:
+Next, let's generate the curves using the CLI by running the following command in a command prompt:
 
 .. sourcecode:: bash
 
@@ -153,7 +153,7 @@ This produces a JSON file similar to the following, which provides all informati
                 "ref_x": 6.666666666666667,
                 "ref_y": 29.444444444444443,
                 "ref_evap_fluid_flow": 0,
-                "ref_cond_fluid_flow": 5.439463472960298,
+                "ref_cond_fluid_flow": 0.05762018869928244,
                 "ref_lwt": 6.666666666666667,
                 "ref_ect": 29.444444444444443,
                 "ref_lct": 34.611111111111114,
@@ -177,7 +177,7 @@ This produces a JSON file similar to the following, which provides all informati
                 "ref_x": 1.0,
                 "ref_y": 0,
                 "ref_evap_fluid_flow": 0,
-                "ref_cond_fluid_flow": 5.439463472960298,
+                "ref_cond_fluid_flow": 0.05762018869928244,
                 "ref_lwt": 6.666666666666667,
                 "ref_ect": 29.444444444444443,
                 "ref_lct": 34.611111111111114,
@@ -198,7 +198,7 @@ This produces a JSON file similar to the following, which provides all informati
                 "ref_x": 6.666666666666667,
                 "ref_y": 29.444444444444443,
                 "ref_evap_fluid_flow": 0,
-                "ref_cond_fluid_flow": 5.439463472960298,
+                "ref_cond_fluid_flow": 0.05762018869928244,
                 "ref_lwt": 6.666666666666667,
                 "ref_ect": 29.444444444444443,
                 "ref_lct": 34.611111111111114,

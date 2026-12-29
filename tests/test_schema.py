@@ -29,3 +29,37 @@ class TestCurves(TestCase):
                 captured[0][0].msg
                 == "Validation of the input file failed. Please review the input file schema."
             )
+
+    def test_generation_methods(self):
+        # The methods accepted should be the ones supported by the generator
+        for file in ["cli_input_file_valid.json", "cli_input_file_dx_valid.json"]:
+            for method, valid in [
+                ("best_match", True),
+                ("nearest_neighbor", True),
+                ("weighted_average", True),
+                ("average", False),
+                ("median", False),
+            ]:
+                with self.subTest(file=file, method=method):
+                    input_file = json.load(open(f"./tests/data/{file}", "r"))
+                    for action in input_file["actions"]:
+                        action["function_call"]["method"] = method
+                    self.assertEqual(cp.Schema(input=input_file).validate(), valid)
+
+    def test_dx_capacity_inputs(self):
+        # One and only one capacity should be specified
+        for capacities, valid in [
+            ({"ref_net_cap": 35.0}, True),
+            ({"ref_gross_cap": 36.5}, True),
+            ({"ref_net_cap": 35.0, "ref_gross_cap": 36.5}, False),
+            ({}, False),
+        ]:
+            with self.subTest(capacities=capacities):
+                input_file = json.load(
+                    open("./tests/data/cli_input_file_dx_valid.json", "r")
+                )
+                for action in input_file["actions"]:
+                    action["equipment"].pop("ref_net_cap", None)
+                    action["equipment"].pop("ref_gross_cap", None)
+                    action["equipment"].update(capacities)
+                self.assertEqual(cp.Schema(input=input_file).validate(), valid)

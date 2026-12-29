@@ -3,6 +3,8 @@ Chillers
 
 **Copper** can generate performance curves for all types of vapor-compression chillers. It handles two of the chiller models that are implemented in most common building energy simulation software tools; both models use performance curves that are function of the temperature of the water leaving the chiller and the part load ratio (ratio of load on the chiller to the operating chiller capacity). The main difference between the two models is that one uses performance curves that are function of the entering condenser temperature (referred to herein as the ECT model) and the other is function of the leaving condenser temperature (referred to herein as the LCT model). Additional documentation on the ECT model can be found in the `EnergyPlus`_ and `DOE-2`_ engineering manuals; documentation on the LCT model can be found in the `EnergyPlus engineering manual`_.
 
+The inputs used to define chillers are described in :doc:`Inputs and Assumptions`.
+
 Chiller Data Library
 ---------------------
 The `chiller library`_ contains performance curves for existing chillers for both the ECT model and the LCT model. The number of performance curves for each compressor/condenser/model type varies; Table 1 provides a summary of the library.

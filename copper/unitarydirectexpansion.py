@@ -96,6 +96,12 @@ class UnitaryDirectExpansion(Equipment):
         if model != "simplified_bf":
             logging.error("Model must be 'simplified_bf'")
             raise ValueError("Model must be 'simplified_bf'")
+        if indoor_fan_power is not None:
+            # All calculations are done in kW
+            indoor_fan_power = Units(
+                value=indoor_fan_power, unit=indoor_fan_power_unit
+            ).conversion(new_unit="kW")
+        indoor_fan_power_unit = "kW"
         if ref_gross_cap == None:
             if ref_net_cap == None:
                 logging.error("Input must be one and only one capacity input")
@@ -103,8 +109,6 @@ class UnitaryDirectExpansion(Equipment):
             else:
                 if indoor_fan_power == None:
                     # This is 400 cfm/ton and 0.365 W/cfm. Equation 11.1 from AHRI 210/240 (2024).
-                    indoor_fan_power_unit = "kW"
-                    indoor_fan_power_unit = "kW"
                     indoor_fan_power = Units(
                         value=Units(value=ref_net_cap, unit=ref_cap_unit).conversion(
                             new_unit="ton"
@@ -115,17 +119,15 @@ class UnitaryDirectExpansion(Equipment):
                     ).conversion(new_unit=indoor_fan_power_unit)
                     if not log_fan:
                         logging.info(
-                            f"Default fan power is based on 400 cfm/ton and 0.365 kW/cfm"
+                            f"Default fan power is based on 400 cfm/ton and 0.365 W/cfm"
                         )
                         log_fan = True
                 ref_gross_cap = Units(
                     value=Units(value=ref_net_cap, unit=ref_cap_unit).conversion(
                         new_unit=indoor_fan_power_unit
                     )
-                    + Units(
-                        value=indoor_fan_power, unit=indoor_fan_power_unit
-                    ).conversion(new_unit="kW"),
-                    unit="kW",
+                    + indoor_fan_power,
+                    unit=indoor_fan_power_unit,
                 ).conversion(ref_cap_unit)
         else:
             if ref_net_cap != None:
@@ -133,7 +135,6 @@ class UnitaryDirectExpansion(Equipment):
                 raise ValueError("Input must be one and only one capacity input")
             if indoor_fan_power == None:
                 # This is 400 cfm/ton and 0.365 W/cfm. Equation 11.1 from AHRI 210/240 (2024).
-                indoor_fan_power_unit = "kW"
                 indoor_fan_power = Units(
                     value=(
                         400
@@ -210,12 +211,10 @@ class UnitaryDirectExpansion(Equipment):
         self.stages = str(len(self.compressor_stages))
 
         # Convert control power to kW
-        if len(control_power) > 0:
-            for stage, power in control_power.items():
-                control_power[stage] = Units(
-                    value=power, unit=control_power_unit
-                ).conversion(new_unit="kW")
-        self.control_power = control_power
+        self.control_power = {
+            stage: Units(value=power, unit=control_power_unit).conversion(new_unit="kW")
+            for stage, power in control_power.items()
+        }
 
         # Define rated temperatures
         # air entering drybulb, air entering wetbulb, entering condenser temperature, leaving condenser temperature
@@ -347,7 +346,7 @@ class UnitaryDirectExpansion(Equipment):
                             * fan_power_fractions[
                                 compressor_stages.index(compressor_stage)
                             ],
-                            fan_power_fractions[
+                            fan_flow_fractions[
                                 compressor_stages.index(compressor_stage)
                             ],
                         )

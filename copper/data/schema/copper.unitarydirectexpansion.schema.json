@@ -13,7 +13,7 @@
                     "minLength": 1
                 },
                 "ref_net_cap": {
-                    "description": "Reference capacity of the unitary direct expansion unit",
+                    "description": "Reference net capacity of the unitary direct expansion unit",
                     "type": "number",
                     "exclusiveMinimum": 0
                 },
@@ -223,12 +223,15 @@
             },
             "required": [
                 "type",
-                "ref_net_cap",
                 "ref_cap_unit",
                 "full_eff",
                 "full_eff_unit",
                 "part_eff",
                 "part_eff_unit"
+            ],
+            "oneOf": [
+                {"required": ["ref_net_cap"]},
+                {"required": ["ref_gross_cap"]}
             ],
             "additionalProperties": false
         }

@@ -64,7 +64,8 @@ class Chiller(Equipment):
         self.full_eff_alt = full_eff_alt
         self.full_eff_unit_alt = full_eff_unit_alt
         self.part_eff = part_eff
-        self.part_eff_unit = part_eff_unit
+        # The unit of the full load efficiency is used if it is not specified
+        self.part_eff_unit = part_eff_unit or full_eff_unit
         self.part_eff_ref_std = part_eff_ref_std
         self.part_eff_alt = part_eff_alt
         self.part_eff_unit_alt = part_eff_unit_alt
@@ -716,7 +717,7 @@ class Chiller(Equipment):
         full_eff = Units(self.full_eff, self.full_eff_unit)
         full_eff_cop = full_eff.conversion("cop")
         part_eff = Units(self.part_eff, self.part_eff_unit)
-        part_eff_cop = part_eff.conversion("cop")
+        part_eff_cop = part_eff.conversion("cop") if self.part_eff else 0
 
         self.misc_attr = {
             "model": self.model,
