@@ -154,6 +154,10 @@ class SetsofCurves:
                 ]
             )
             data.columns = ["X1", "X2", "Y"]
+            # Univariate curves are evaluated several times at the same points, only keep one
+            # value per point. The outputs are not compared because they can be slightly
+            # different (floating-point rounding), which depends on the processor
+            data = data.drop_duplicates(subset=["X1", "X2"])
 
             # Create new curve
             new_curve = Curve(eqp=self.eqp, c_type="")  # curve type is set later on

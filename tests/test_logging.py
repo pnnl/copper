@@ -37,7 +37,7 @@ class TestLogging(TestCase):
         )
         self.assertTrue(captured[0][0].levelname == "WARNING")
         self.assertTrue(
-            "GEN: 0, part load efficiency: 6.812 COP, full load efficiency: 5.6128 COP"
+            "GEN: 0, part load efficiency: 6.8279 COP, full load efficiency: 5.6128 COP"
             in captured[0][1].msg
         )
         self.assertTrue(captured[0][1].levelname == "INFO")
