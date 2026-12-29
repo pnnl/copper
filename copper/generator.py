@@ -130,6 +130,9 @@ class Generator:
         self.set_of_base_curves.eqp = self.equipment
         self.set_of_base_curves.eqp.set_of_curves = self.set_of_base_curves.curves
         if is_library_match:
+            # Curves from the library can be relative to other conditions than the rated
+            # conditions, which are the ones used to define the equipment
+            self.set_of_base_curves.normalize_at_rated_conditions(self.equipment)
             # The reference data from the library is the one of the matched equipment
             self.equipment.update_curves_ref_data(self.set_of_base_curves.curves)
         self.base_curves_outputs = None
@@ -250,15 +253,37 @@ class Generator:
                         logging.critical(
                             f"Target not met after {self.max_restart} restart; No solution was found."
                         )
+                        self.log_unmet_targets()
                         return
                 else:
                     logging.critical(
                         f"Target not met after {self.max_gen} generations; No solution was found."
                     )
+                    self.log_unmet_targets()
                     return
 
         logging.info("Target met after {} generations.".format(gen))
         return self.pop
+
+    def log_unmet_targets(self):
+        """Log the ratings of the best set of curves, and the curves that were modified, when no solution was found."""
+        ratings = []
+        for eff_type, target, unit in [
+            ("full", self.full_eff, self.equipment.full_eff_unit),
+            ("part", self.target, self.equipment.part_eff_unit),
+        ]:
+            rating = self.calc_rating(
+                eff_type=eff_type, unit=unit, apply_modifiers_at_full_load=True
+            )
+            ratings.append(
+                f"{eff_type} load efficiency: {rating:.4f} (target: {target:.4f})"
+            )
+        curves = self.equipment.set_of_curves
+        modified = sorted({c.out_var for c in curves if self.is_modified(c)})
+        message = f"Closest solution: {', '.join(ratings)}. Modified curves: {', '.join(modified)}."
+        if len(modified) < len({c.out_var for c in curves}):
+            message += " Modifying these curves only might not be sufficient to meet the targets, consider adding other output variables to `vars`."
+        logging.warning(message)
 
     def calc_rating(self, **kwargs):
         """Calculate the rated efficiency of the equipment with its current set of curves.

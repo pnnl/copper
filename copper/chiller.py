@@ -240,12 +240,17 @@ class Chiller(Equipment):
         return [curve.ref_lwt, ref_cond_temp]
 
     def update_curves_ref_data(self, curves):
-        """Assign curves to the chiller and update their reference condenser flow rate.
+        """Assign curves to the chiller and update their reference temperatures and condenser flow rate.
 
         :param list curves: List of curves
 
         """
         self.set_of_curves = curves
+        for curve in curves:
+            curve.ref_lwt = self.ref_lwt
+            curve.ref_ect = self.ref_ect
+            if self.ref_lct is not None:
+                curve.ref_lct = self.ref_lct
         self.set_ref_cond_flow_rate()
 
     def calc_eff_ect(self, cap_f_t, eir_f_t, eir_f_plr, eir_ref, ect, lwt, load):

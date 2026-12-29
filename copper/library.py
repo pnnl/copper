@@ -332,6 +332,7 @@ class Library:
 
     def get_best_match(self, eqp, matches):
         """Find the set of curves matching the equipment characteristics the best.
+        The capacity and full load efficiency of the potential matches are compared at the rated conditions of the equipment.
 
         :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
         :param dict matches: All potential matches
@@ -345,6 +346,7 @@ class Library:
 
         # Initialize numeric attribute difference
         diff = float("inf")
+        best_match = None
 
         # Iterate over matches and calculate the
         # difference in numeric fields
@@ -356,6 +358,19 @@ class Library:
             eff_unit = val["full_eff_unit"]
 
             if cap is not None:
+                # The library reference capacity and efficiency can be defined at other
+                # conditions than the rated conditions of the equipment
+                set_of_curves = SetofCurves()
+                set_of_curves.curves = [
+                    self.get_curve(c, val, eqp=eqp) for c in val["set_of_curves"]
+                ]
+                cap_modifier, eir_modifier = set_of_curves.get_rated_modifiers(eqp)
+                if not (cap_modifier > 0 and eir_modifier > 0):
+                    continue
+                cap *= cap_modifier
+                eff = Units(eff, eff_unit).conversion("cop") / eir_modifier
+                eff_unit = "cop"
+
                 # Capacity conversion
                 if cap_unit != eqp.ref_cap_unit:
                     c_unit = Units(cap, cap_unit)
@@ -379,5 +394,10 @@ class Library:
 
                     # Update best match
                     best_match = name
+
+        if best_match is None:
+            raise ValueError(
+                "None of the potential matches have a valid capacity at rated conditions."
+            )
 
         return best_match

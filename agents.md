@@ -59,7 +59,7 @@ Performance curves are mathematical representations of equipment efficiency at v
 - **bi_cub** (bi-cubic): 10 coefficients
 
 ### 4. Generation Methods
-- **best_match**: Find the single best matching curve from library
+- **best_match**: Find the single best matching curve from library. Library capacities and efficiencies are compared at the rated conditions of the equipment, then the selected curves are all scaled to 1.0 at these conditions (their shape does not change). Curves supplied with `base_curves` are not scaled
 - **nearest_neighbor**: Aggregate N nearest neighbors with weighted averaging
 - **weighted_average**: Weighted average of all library curves
 

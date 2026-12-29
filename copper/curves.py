@@ -402,6 +402,46 @@ class SetofCurves:
         new_set_of_curves.curves = [copy.copy(curve) for curve in self.curves]
         return new_set_of_curves
 
+    def normalize_at_rated_conditions(self, eqp):
+        """Express the curves relative to the performance at the rated conditions of an equipment. All curves are scaled so their output is 1.0 at these conditions, their shape remains the same.
+
+        The reference capacity and efficiency associated with the original curves do not apply to the scaled curves, see `get_rated_modifiers`.
+
+        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
+
+        """
+        for curve in self.curves:
+            ref_output = curve.get_out_reference(eqp)
+            if not ref_output > 0:
+                raise ValueError(
+                    f"The {curve.out_var} curve of {self.name} cannot be normalized, its output at rated conditions is {ref_output}."
+                )
+            out_max = curve.out_max
+            curve.scale(1 / ref_output)
+            if curve.out_var == "eir-f-plr" and out_max == 1.0:
+                # The output cannot be higher than at full load, this also applies to the
+                # scaled curve
+                curve.out_max = out_max
+            curve.ref_x, curve.ref_y = eqp.get_ref_values(curve.out_var)
+
+    def get_rated_modifiers(self, eqp):
+        """Get the capacity and EIR modifiers of the set of curves at the rated conditions of an equipment. The curves for the highest speed are used.
+
+        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
+        :return: Capacity modifier and EIR modifier
+        :rtype: tuple
+
+        """
+        high_speed = max(int(curve.speed) for curve in self.curves)
+        cap_modifier, eir_modifier = 1.0, 1.0
+        for curve in self.curves:
+            if int(curve.speed) == high_speed:
+                if curve.out_var.startswith("cap-"):
+                    cap_modifier *= curve.get_out_reference(eqp)
+                elif curve.out_var.startswith("eir-"):
+                    eir_modifier *= curve.get_out_reference(eqp)
+        return cap_modifier, eir_modifier
+
     def get_data_for_plotting(self, curve, norm):
         """Retrieve equipment specific data for plotting set of curves.
 
@@ -699,6 +739,21 @@ class Curve:
         if self.type == "linear":
             out = self.coeff1 + self.coeff2 * x
         return min(max(out, self.out_min), self.out_max)
+
+    def scale(self, factor):
+        """Multiply the output of the curve, including its limits, by a factor.
+
+        :param float factor: Scaling factor
+
+        """
+        for i in range(1, self.nb_coeffs() + 1):
+            name = f"coeff{i}"
+            setattr(self, name, getattr(self, name) * factor)
+        for name in ["out_min", "out_max"]:
+            limit = getattr(self, name)
+            # +/-999 are used when there is no limit
+            if limit is not None and abs(limit) != 999:
+                setattr(self, name, limit * factor)
 
     def nb_coeffs(self):
         """Find number of curve coefficients.
