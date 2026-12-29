@@ -167,6 +167,62 @@ class UnitaryDirectExpansion(TestCase):
                 eff = cp.Units(eff, "cop").conversion("eer")
                 self.assertLessEqual(abs(eff / target - 1), tol + 1e-6)
 
+    def test_curve_selection_units(self):
+        """The curves selected should be the closest ones, regardless of the efficiency units."""
+        eer_per_cop = 3.412141633
+        eff_inputs = [
+            {
+                "full_eff": 11.55,
+                "full_eff_unit": "eer",
+                "part_eff": 14.8,
+                "part_eff_unit": "eer",
+            },
+            {
+                "full_eff": 11.55 / eer_per_cop,
+                "full_eff_unit": "cop",
+                "part_eff": 14.8 / eer_per_cop,
+                "part_eff_unit": "cop",
+            },
+            {
+                "full_eff": 11.55 / eer_per_cop,
+                "full_eff_unit": "cop",
+                "part_eff": 14.8,
+                "part_eff_unit": "ieer",
+            },
+            # No part load efficiency unit: same unit as the full load efficiency
+            {"full_eff": 11.55, "full_eff_unit": "eer", "part_eff": 14.8},
+        ]
+
+        selections = []
+        for eff_input in eff_inputs:
+            dx = cp.UnitaryDirectExpansion(
+                compressor_type="scroll",
+                condenser_type="air",
+                compressor_speed="constant",
+                ref_cap_unit="W",
+                ref_net_cap=35000,
+                part_eff_ref_std="ahri_340/360",
+                model="simplified_bf",
+                sim_engine="energyplus",
+                **eff_input,
+            )
+            seed_curves = dx.get_seed_curves()
+            df, _ = seed_curves.nearest_neighbor_sort(target_attr=dx.misc_attr, N=10)
+            selections.append(df)
+
+            # Library efficiencies are in EER, the target and
+            # the selected units should be in COP
+            self.assertAlmostEqual(dx.misc_attr["full_eff"], 11.55 / eer_per_cop)
+            self.assertAlmostEqual(dx.misc_attr["part_eff"], 14.8 / eer_per_cop)
+            self.assertLess(df["full_eff"].max(), 5.0)
+
+        for df in selections[1:]:
+            self.assertEqual(list(df["name"]), list(selections[0]["name"]))
+
+        # The efficiency of the selected units should be close to the target
+        self.assertLess(abs(selections[0]["full_eff"].mean() * eer_per_cop - 11.55), 1)
+        self.assertLess(abs(selections[0]["part_eff"].mean() * eer_per_cop - 14.8), 1.5)
+
     def test_check_net_gross_capacity(self):
         # Check that the difference between the gross and net capacity is the indoor fan power
         assert round(

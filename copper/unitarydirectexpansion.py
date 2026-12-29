@@ -1021,8 +1021,13 @@ class UnitaryDirectExpansion(Equipment):
 
         full_eff = Units(self.full_eff, self.full_eff_unit)
         full_eff_cop = full_eff.conversion("cop")
-        part_eff = Units(self.part_eff, self.part_eff_unit)
-        part_eff_cop = part_eff.conversion("cop")
+        # Unit not specified, `part_eff` is assumed to be in the full load efficiency unit
+        part_eff_unit = self.part_eff_unit or self.full_eff_unit
+        if part_eff_unit == "ieer":
+            part_eff_unit = "eer"
+        part_eff_cop = self.part_eff
+        if self.part_eff:
+            part_eff_cop = Units(self.part_eff, part_eff_unit).conversion("cop")
 
         self.misc_attr = {
             "model": self.model,
