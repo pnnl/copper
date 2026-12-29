@@ -4,6 +4,26 @@ import copper as cp
 
 
 class TestAlgorithm(TestCase):
+    def test_no_matching_curves_for_aggregation(self):
+        chlr = cp.Chiller(
+            ref_cap=300,
+            ref_cap_unit="ton",
+            full_eff=0.610,
+            full_eff_unit="kW/ton",
+            part_eff=0.520,
+            part_eff_unit="kW/ton",
+            compressor_type="scroll",
+            condenser_type="water",
+            compressor_speed="variable",
+        )
+
+        # Keep the no-match case independent of future library additions.
+        with patch.object(chlr, "get_curves_from_lib", return_value=[]):
+            for method in ("nearest_neighbor", "weighted_average"):
+                with self.subTest(method=method):
+                    with self.assertRaisesRegex(ValueError, "No matching curve sets"):
+                        chlr.generate_set_of_curves(method=method, agg_only=True)
+
     def test_quickstart_guide(self):
         chlr = cp.Chiller(
             ref_cap=300,

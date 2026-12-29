@@ -36,6 +36,12 @@ class SetsofCurves:
         :rtype: SetofCurves
 
         """
+        if not self.sets_of_curves:
+            raise ValueError(
+                f"No matching curve sets available for {self.eqp_type} aggregation. "
+                "Check the equipment filters and available library entries."
+            )
+
         # Check that all curves are/have:
         # - the same output variables
         # - of the same type
