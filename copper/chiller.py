@@ -21,6 +21,14 @@ equipment_references = json.load(
 
 
 class Chiller(Equipment):
+    ref_cap_var = "ref_cap"
+    gradient_signs = {
+        "eir-f-t": 1,
+        "eir-f-plr": 1,
+        "eir-f-plr-dt": 1,
+        "cap-f-t": -1,
+    }
+
     def __init__(
         self,
         ref_cap,
@@ -193,6 +201,51 @@ class Chiller(Equipment):
             for curve in self.set_of_curves:
                 curve.ref_cond_fluid_flow = ref_cond_flow_rate
                 curve.ref_evap_fluid_flow = 0
+
+    def set_curve_ref_attributes(self, curve):
+        """Assign the reference flow rates and temperatures of the chiller to a new curve.
+
+        :param copper.curves.Curve curve: Curve associated with the chiller
+
+        """
+        curve.ref_evap_fluid_flow = 0
+        curve.ref_cond_fluid_flow = 0
+        curve.ref_lwt = self.ref_lwt
+        curve.ref_ect = self.ref_ect
+        # Not applicable to air-cooled chillers
+        if self.ref_lct is not None:
+            curve.ref_lct = self.ref_lct
+
+    def get_curve_ref_values(self, curve):
+        """Get the values of the independent variables at which a curve of the chiller was normalized.
+        The reference temperatures of the curve are used because they can be different from the rated temperatures of the chiller, for instance for the curves from the library.
+
+        :param copper.curves.Curve curve: Curve associated with the chiller
+        :return: List of reference values
+        :rtype: list
+
+        """
+        if self.model == "ect_lwt":
+            ref_cond_temp = curve.ref_ect
+            eir_f_plr_ref_values = [1.0, 0.0]
+        elif self.model == "lct_lwt":
+            ref_cond_temp = curve.ref_lct
+            eir_f_plr_ref_values = [curve.ref_lct, 1.0]
+        else:
+            raise ValueError("Algorithm not supported.")
+
+        if curve.out_var == "eir-f-plr":
+            return eir_f_plr_ref_values
+        return [curve.ref_lwt, ref_cond_temp]
+
+    def update_curves_ref_data(self, curves):
+        """Assign curves to the chiller and update their reference condenser flow rate.
+
+        :param list curves: List of curves
+
+        """
+        self.set_of_curves = curves
+        self.set_ref_cond_flow_rate()
 
     def calc_eff_ect(self, cap_f_t, eir_f_t, eir_f_plr, eir_ref, ect, lwt, load):
         """Calculate chiller efficiency using the ECT-based model for a specific ECT and load value (percentage load).

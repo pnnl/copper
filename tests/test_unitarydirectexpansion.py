@@ -223,6 +223,33 @@ class UnitaryDirectExpansion(TestCase):
         self.assertLess(abs(selections[0]["full_eff"].mean() * eer_per_cop - 11.55), 1)
         self.assertLess(abs(selections[0]["part_eff"].mean() * eer_per_cop - 14.8), 1.5)
 
+    def test_aggregation_reference_values(self):
+        """The library curves should be normalized at rated conditions during the aggregation."""
+        dx = cp.UnitaryDirectExpansion(
+            compressor_type="scroll",
+            ref_net_cap=35000,
+            full_eff=11.55,
+            full_eff_unit="eer",
+            part_eff=14.8,
+            part_eff_unit="eer",
+        )
+        seed_curves = dx.get_seed_curves()
+        seed_curves.get_aggregated_set_of_curves(
+            ranges=dx.ranges, misc_attr=dx.misc_attr, method="weighted_average"
+        )
+        for set_of_curves in seed_curves.sets_of_curves:
+            for curve in set_of_curves.curves:
+                if "f-t" in curve.out_var:
+                    ref_values = (dx.aew, dx.ect)
+                else:
+                    ref_values = (1.0, 0.0)
+                self.assertEqual((curve.ref_x, curve.ref_y), ref_values)
+
+        # Curves for the different speeds use the same reference values
+        curve = cp.Curve(eqp=dx, c_type="bi_quad")
+        curve.out_var = "eir-f-t_2"
+        self.assertEqual(dx.get_curve_ref_values(curve), [dx.aew, dx.ect])
+
     def test_check_net_gross_capacity(self):
         # Check that the difference between the gross and net capacity is the indoor fan power
         assert round(

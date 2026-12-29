@@ -23,6 +23,12 @@ log_fan_curve_assumption = False
 
 
 class UnitaryDirectExpansion(Equipment):
+    ref_cap_var = "ref_net_cap"
+
+    # Capacity curves have an impact on the ratings of unitary DX equipment, modifying
+    # them by default leads to unrealistic capacities
+    default_vars = ["eir-f-t"]
+
     def __init__(
         self,
         full_eff,
