@@ -85,7 +85,7 @@ class SetsofCurves:
 
         output_values = {}
         # Calculate values of dependent variables using the user-specified ranges
-        for set_of_curves in self.sets_of_curves:
+        for idx, set_of_curves in enumerate(self.sets_of_curves):
             for c in set_of_curves.curves:
                 if not "normalization" in ranges[c.out_var].keys():
                     raise ValueError(
@@ -111,11 +111,11 @@ class SetsofCurves:
                         )
                     )
                 ]
-                if c.out_var in output_values.keys():
-                    output_values[c.out_var].append(output_value)
-                else:
-                    output_values[c.out_var] = []
-                    output_values[c.out_var].append(output_value)
+                # Curves for different speeds are aggregated separately. Values are associated
+                # with the index of the set of curves they come from
+                output_values.setdefault((c.out_var, str(c.speed)), {})[
+                    idx
+                ] = output_value
 
         # Create new set of curves and assign its attributes based on user defined inputs
         agg_set_of_curves = SetofCurves()
@@ -123,21 +123,14 @@ class SetsofCurves:
             setattr(agg_set_of_curves, att, att_val)
 
         # Determine aggregated values for dependent variables
-        for var, vals in output_values.items():
+        for (var, speed), vals in output_values.items():
             if method == "average":
-                y_s = [list(map(lambda x: sum(x) / len(x), zip(*vals)))]
+                y_s = [list(map(lambda x: sum(x) / len(x), zip(*vals.values())))]
             elif method == "median":
-                y_s = [list(map(lambda x: statistics.median(x), zip(*vals)))]
+                y_s = [list(map(lambda x: statistics.median(x), zip(*vals.values())))]
             elif method == "weighted_average":
                 df, _ = self.nearest_neighbor_sort(target_attr=misc_attr)
-                sorted_vals = list(
-                    map(vals.__getitem__, df.index.values)
-                )  # adding this in case of NaN in dfs
-                y_s = [
-                    list(
-                        map(lambda x: np.dot(df["score"].values, x), zip(*sorted_vals))
-                    )
-                ]
+                y_s = [self.calc_weighted_average(df["score"], vals)]
             elif method == "NN_weighted_average":
                 # first make sure that the user has specified to pick N values
                 try:
@@ -145,12 +138,7 @@ class SetsofCurves:
                 except AssertionError:
                     logging.critical("Need to specify number of nearest neighbors N")
                 df, _ = self.nearest_neighbor_sort(target_attr=misc_attr, N=N)
-                sorted_vals = list(map(vals.__getitem__, df.index.values))
-                y_s = [
-                    list(
-                        map(lambda x: np.dot(df["score"].values, x), zip(*sorted_vals))
-                    )
-                ]
+                y_s = [self.calc_weighted_average(df["score"], vals)]
 
             data = pd.DataFrame(
                 [
@@ -173,6 +161,7 @@ class SetsofCurves:
             # Assign curve attributes, assume no min/max
             # TODO: Allow min/max to be passed by user
             new_curve.out_var = var
+            new_curve.speed = speed
             new_curve.units = self.sets_of_curves[0].curves[0].units
             new_curve.x_min = -999
             new_curve.y_min = -999
@@ -205,6 +194,23 @@ class SetsofCurves:
         self.eqp.update_curves_ref_data(agg_set_of_curves.curves)
 
         return agg_set_of_curves
+
+    def calc_weighted_average(self, scores, vals):
+        """Calculate the weighted average of the outputs of curves. Sets of curves without outputs, i.e., without curve for a specific speed, are not considered.
+
+        :param pandas.Series scores: Score of the selected sets of curves, the index should be the index of the sets of curves
+        :param dict vals: Curve outputs for each set of curves, the keys should be the index of the sets of curves
+        :return: Weighted average of the curve outputs
+        :rtype: list
+
+        """
+        scores = scores[[idx in vals for idx in scores.index]]
+        if len(scores) == 0:
+            raise ValueError(
+                "None of the selected sets of curves have a curve for one of the speeds."
+            )
+        weights = scores.values / scores.values.sum()
+        return np.dot(weights, [vals[idx] for idx in scores.index]).tolist()
 
     def nearest_neighbor_sort(self, target_attr=None, vars=[], N=None):
         """This function performs the weighted average and the nearest neighbor approach.
@@ -256,7 +262,9 @@ class SetsofCurves:
                         value = Units(value, unit).conversion("cop")
                     data[var] = [value]
                 df_list.append(pd.DataFrame(data))
-            df = pd.concat(df_list)
+            # The index of the data frame is the index of the sets of curves, it should be
+            # maintained when data is removed or sorted
+            df = pd.concat(df_list, ignore_index=True)
 
             # check if there is only a single curve.
             # in that case, we select that curve, even if there are NaN values
@@ -327,13 +335,11 @@ class SetsofCurves:
         elif N is not None:
             df["score"] = x
             # first sort and pick top N candidate
-            df = df.reset_index(drop=True)
             df = df.sort_values(by="score", ascending=False)
             df = df.iloc[:N]
             df["score"] = self.softmax(df["score"])
         else:
             df["score"] = self.softmax(x)
-            df = df.reset_index(drop=True)
 
         best_curve_idx = df.index.values[np.argmax(df["score"].values)]
 
@@ -366,7 +372,10 @@ class SetsofCurves:
         :rtype: float
 
         """
-        return np.exp(x) / np.sum(np.exp(x), axis=0)
+        # Subtracting the maximum does not change the result but avoids dividing by 0 when all
+        # the distances are large
+        exp_x = np.exp(x - np.max(x))
+        return exp_x / np.sum(exp_x, axis=0)
 
     def check_vars_in_dictionary(self, vars, target_attr):
         """Function to check that the vars specified by the user exists in 'target_attr'.

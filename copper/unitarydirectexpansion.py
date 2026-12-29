@@ -487,8 +487,10 @@ class UnitaryDirectExpansion(Equipment):
             gross_power = (
                 net_power - self.indoor_fan_power - control_power
             )  # gross_power = compressor power + condenser power (outdoor fan)
-            gross_cop = self.ref_gross_cap / gross_power
-            # EIR modifiers are applied when calculating the intermediate EERs
+            # The capacity modifiers are applied to the gross capacity because the gross power
+            # is determined using the modified capacity. They are applied again to the capacity,
+            # along with the EIR modifiers, when calculating the intermediate EERs
+            gross_cop = self.ref_gross_cap * cap_modifiers / gross_power
             gross_eir = 1 / gross_cop
             if output_report:
                 logging.info(
@@ -937,9 +939,10 @@ class UnitaryDirectExpansion(Equipment):
             int(self.stages) > 1 and copy_all_stages
         ):  # Add curves to other stages after aggregation
             for ct in ["cap-f-t", "cap-f-ff", "eir-f-t", "eir-f-ff", "plf-f-plr"]:
-                for s in curves.keys():
-                    if ct not in curves[s].keys() and ct in curves["1"]:
-                        curves[s][ct] = curves["1"][ct]
+                for s in range(2, int(self.stages) + 1):
+                    # Use the curve for the closest lower stage
+                    if ct not in curves[f"{s}"] and ct in curves[f"{s - 1}"]:
+                        curves[f"{s}"][ct] = curves[f"{s - 1}"][ct]
 
         return curves
 
@@ -998,6 +1001,20 @@ class UnitaryDirectExpansion(Equipment):
             ("sim_engine", self.sim_engine),
             ("model", self.model),
         ]
+
+        # Use the equipment with the highest number of speeds that does not exceed the number
+        # of stages of the unit
+        nb_speeds = {
+            int(props["nb_speeds"]) for props in lib.find_equipment(filters).values()
+        }
+        if len(nb_speeds) > 0:
+            applicable = [speeds for speeds in nb_speeds if speeds <= int(self.stages)]
+            if len(applicable) == 0:
+                logging.warning(
+                    f"All potential matches in the library have more speeds than the unit ({self.stages})."
+                )
+                applicable = [min(nb_speeds)]
+            filters.append(("nb_speeds", str(max(applicable))))
 
         return lib, filters
 

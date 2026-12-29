@@ -30,6 +30,13 @@ class Library:
         # Load library
         self.data = json.loads(open(self.path, "r").read())
 
+        # Determine the number of speeds covered by the curves of each item, stored as a string
+        # so it can be used as a filter
+        for vals in self.data.values():
+            vals["nb_speeds"] = str(
+                max(int(c.get("speed", 1)) for c in vals["set_of_curves"].values())
+            )
+
         # Calculate part load efficiency for each item in the library
         for item, vals in self.data.items():
             # Cannot calculate the part load efficiency

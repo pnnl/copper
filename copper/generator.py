@@ -661,7 +661,7 @@ class Generator:
         )
 
     def get_normalization_errors(self, curves):
-        """Get the normalization error of the curves that are modified by the algorithm. When only one type of curve is modified, and it is not a capacity curve, its normalization is already constrained by the full load efficiency target.
+        """Get the normalization error of the curves that are modified by the algorithm. When only one curve is modified, and it is not a capacity curve, its normalization is already constrained by the full load efficiency target.
 
         :param list curves: List of curves
         :return: Absolute difference between the output of each curve at reference conditions and 1.0
@@ -669,8 +669,7 @@ class Generator:
 
         """
         modified_curves = [curve for curve in curves if self.is_modified(curve)]
-        out_vars = set(curve.out_var for curve in modified_curves)
-        if len(out_vars) == 1 and not any("cap" in out_var for out_var in out_vars):
+        if len(modified_curves) == 1 and "cap" not in modified_curves[0].out_var:
             return []
         return [
             abs(1.0 - curve.get_out_reference(self.equipment))
@@ -789,6 +788,20 @@ class Generator:
         pop_graded = [item[1] for item in pop_sorted]
         return pop_graded
 
+    def select_speeds(self, set_of_curves):
+        """Randomly select the speed for which curves are modified. Modifying the curves of all speeds at once makes it unlikely to improve one of them without degrading the others.
+
+        :param copper.curves.SetofCurves set_of_curves: Set of curves
+        :return: Speeds for which the curves should be modified
+        :rtype: list
+
+        """
+        speeds = sorted(
+            {str(c.speed) for c in set_of_curves.curves if self.is_modified(c)}
+        )
+        # No random selection if there is only one speed
+        return [random.choice(speeds)] if len(speeds) > 1 else speeds
+
     def perform_mutation(self, individual):
         """Mutate individual.
 
@@ -798,6 +811,7 @@ class Generator:
 
         """
         new_individual = individual.copy_curves()
+        speeds = self.select_speeds(new_individual)
         for i, curve in enumerate(new_individual.curves):
             # Modify degradation coefficient instead of curve coefficients
             # for equipment using part load fraction degradation curve
@@ -817,7 +831,7 @@ class Generator:
                     "coeff2",
                     self.equipment.degradation_coefficient,
                 )
-            elif self.is_modified(curve):
+            elif self.is_modified(curve) and str(curve.speed) in speeds:
                 idx = random.randint(1, curve.nb_coeffs())
                 reference_output = curve.get_out_reference(self.equipment)
                 setattr(
@@ -852,14 +866,17 @@ class Generator:
                 child = SetofCurves()
                 child.eqp = self.equipment
                 curves = []
+                speeds = self.select_speeds(male)
                 # male and female curves are structured the same way
                 for idx, c in enumerate(male.curves):
                     # Copy as male
                     n_child_curves = copy.copy(c)
                     # The coefficients of part load fraction curves depend on each other
                     # (see `perform_mutation`) so they should not be mixed
-                    if c.out_var != "plf-f-plr" and (
-                        c.out_var in self.vars or len(self.vars) == 0
+                    if (
+                        c.out_var != "plf-f-plr"
+                        and self.is_modified(c)
+                        and str(c.speed) in speeds
                     ):
                         if c.type == "quad":
                             positions = [[1], [2, 3]]  # cst  # x^?

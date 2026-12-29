@@ -2,6 +2,7 @@ from unittest import TestCase
 
 import copper as cp
 from copper.exceptions import InsufficientCapacityError
+from copper.units import Units
 import pickle as pkl
 import numpy as np
 import CoolProp.CoolProp as CP
@@ -219,9 +220,15 @@ class UnitaryDirectExpansion(TestCase):
         for df in selections[1:]:
             self.assertEqual(list(df["name"]), list(selections[0]["name"]))
 
-        # The efficiency of the selected units should be close to the target
-        self.assertLess(abs(selections[0]["full_eff"].mean() * eer_per_cop - 11.55), 1)
-        self.assertLess(abs(selections[0]["part_eff"].mean() * eer_per_cop - 14.8), 1.5)
+        # The selected units should be closer to the target than the other ones
+        df, _ = seed_curves.nearest_neighbor_sort(target_attr=dx.misc_attr)
+        others = df[~df["name"].isin(selections[0]["name"])]
+        for eff in ["full_eff", "part_eff"]:
+            target = dx.misc_attr[eff]
+            self.assertLess(
+                (selections[0][eff] - target).abs().mean(),
+                (others[eff] - target).abs().mean(),
+            )
 
     def test_aggregation_reference_values(self):
         """The library curves should be normalized at rated conditions during the aggregation."""
@@ -249,6 +256,66 @@ class UnitaryDirectExpansion(TestCase):
         curve = cp.Curve(eqp=dx, c_type="bi_quad")
         curve.out_var = "eir-f-t_2"
         self.assertEqual(dx.get_curve_ref_values(curve), [dx.aew, dx.ect])
+
+    def test_library_speed_filter(self):
+        """The library equipment should not have more speeds than the unit."""
+        # The library includes equipment with 1, 3, 4, 5, and 7 speeds
+        for nb_stages, nb_speeds in [(1, 1), (2, 1), (3, 3), (4, 4), (5, 5), (6, 5)]:
+            stages = [(i + 1) / nb_stages for i in range(nb_stages)]
+            for method in ["best_match", "nearest_neighbor", "weighted_average"]:
+                with self.subTest(nb_stages=nb_stages, method=method):
+                    dx = self._unit_to_generate(compressor_stages=stages)
+                    gen = cp.Generator(dx, method=method)
+                    base_curves = gen.generate_set_of_curves(agg_only=True)[0].curves
+                    speeds = {
+                        int(c.speed) for c in base_curves if c.out_var == "eir-f-t"
+                    }
+                    self.assertEqual(speeds, set(range(1, nb_speeds + 1)))
+                    for curve in base_curves:
+                        self.assertAlmostEqual(
+                            float(curve.get_out_reference(dx)), 1.0, places=3
+                        )
+
+    def test_generation_multi_speed_library_curves(self):
+        """The targets should be met when each stage has its own curves."""
+        dx = cp.UnitaryDirectExpansion(
+            compressor_type="scroll",
+            ref_net_cap=200000,
+            full_eff=10,
+            full_eff_unit="eer",
+            part_eff=13.5,
+            part_eff_unit="eer",
+            compressor_stages=[0.2, 0.4, 0.6, 0.8, 1.0],
+        )
+        gen = cp.Generator(dx, method="best_match", random_seed=1)
+        curves = gen.generate_set_of_curves()
+        self.assertIsNotNone(curves)
+        for curve in curves:
+            if curve.out_var == "eir-f-t":
+                self.assertLess(abs(curve.get_out_reference(dx) - 1), 0.0051)
+
+    def test_stages_without_curves(self):
+        """Stages without curves should use the curves of the closest lower stage."""
+        dx = self._unit_to_generate(compressor_stages=[0.2, 0.4, 0.5, 0.6, 0.8, 1.0])
+        cp.Generator(dx, method="best_match").generate_set_of_curves(agg_only=True)
+        curves = dx.get_dx_curves()
+        self.assertEqual(int(curves["5"]["eir-f-t"].speed), 5)
+        self.assertIs(curves["6"]["eir-f-t"], curves["5"]["eir-f-t"])
+
+    def test_capacity_modifier_applied_once(self):
+        """The efficiency at rated conditions is an input, it should not change with the capacity modifier."""
+        dx = self._unit_to_generate(
+            compressor_stages=[1.0], degradation_coefficient=0.0
+        )
+        cp.Generator(dx, method="best_match").generate_set_of_curves(agg_only=True)
+        for curve in dx.set_of_curves:
+            if curve.out_var == "cap-f-t":
+                curve.scale(0.95)
+        self.assertAlmostEqual(
+            dx.calc_rated_eff("full", "eer", apply_modifiers_at_full_load=True),
+            Units(dx.full_eff, dx.full_eff_unit).conversion("eer"),
+            places=6,
+        )
 
     def test_check_net_gross_capacity(self):
         # Check that the difference between the gross and net capacity is the indoor fan power

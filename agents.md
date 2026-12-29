@@ -260,6 +260,9 @@ Keep equipment specific logic in the equipment classes: `curves.py`, `generator.
 - **Gross vs Net capacity**: DX equipment has both (difference is fan power)
 - **DX efficiency units**: `full_eff_unit` and `part_eff_unit` can differ. If `part_eff_unit` is not specified, `part_eff` is assumed to be in `full_eff_unit`
 - **Curve selection units**: Target efficiencies in `misc_attr` must be in COP. `nearest_neighbor_sort()` converts the library efficiencies to COP before comparing them
+- **DX library speeds**: `get_lib_and_filters()` only keeps the library equipment with the highest number of speeds (`nb_speeds`, determined when the library is loaded) that does not exceed the number of stages of the unit. Stages without curves use the ones of the closest lower stage
+- **DX ratings**: Capacity modifiers apply to the gross capacity; the fan power is then subtracted to get the net capacity
+- **Aggregation index**: The index of the data frame returned by `nearest_neighbor_sort()` is the index of the sets of curves, do not reset it. Curves for different speeds are aggregated separately
 - **DX capacity curves**: Adding `cap-f-t` to `vars` makes it harder to match the targets. Candidates without enough capacity to be rated raise `InsufficientCapacityError` in `calc_rated_eff()`, and the generator ranks them last
 - **Curve coefficients**: Use 1-based indexing (coeff1, coeff2, etc.)
 
@@ -274,7 +277,7 @@ Keep equipment specific logic in the equipment classes: `curves.py`, `generator.
 1. Generate initial population by randomly modifying base curves
 2. Calculate fitness: relative errors beyond the tolerance (efficiency targets, and normalization when several types of curves are modified), plus a small penalty for differences from the base curves and a large one for non-physical (zero or negative) values
 3. Select best performers; the best one is always kept as is
-4. Mutation and crossover to create new generation; half of the mutations maintain the output of the curve at reference conditions
+4. Mutation and crossover to create new generation, for one randomly selected speed at a time when there are curves for several speeds; half of the mutations maintain the output of the curve at reference conditions
 5. Repeat until targets are met (efficiencies, and normalization when capacity curves or several types of curves are modified) or max generations reached
 
 ### Curve Aggregation
