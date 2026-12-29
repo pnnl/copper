@@ -769,7 +769,7 @@ class Generator:
         return new_individual
 
     def perform_crossover(self, parents):
-        """Crossover best individuals.
+        """Crossover best individuals. Children are copies of a parent (male) for which some groups of curve coefficients are replaced by the ones of another parent (female).
 
         :param list parents: List of best performing individuals of the generation
 
@@ -788,10 +788,14 @@ class Generator:
                 child.eqp = self.equipment
                 curves = []
                 # male and female curves are structured the same way
-                for _, c in enumerate(male.curves):
+                for idx, c in enumerate(male.curves):
                     # Copy as male
                     n_child_curves = copy.copy(c)
-                    if c.out_var in self.vars or len(self.vars) == 0:
+                    # The coefficients of part load fraction curves depend on each other
+                    # (see `perform_mutation`) so they should not be mixed
+                    if c.out_var != "plf-f-plr" and (
+                        c.out_var in self.vars or len(self.vars) == 0
+                    ):
                         if c.type == "quad":
                             positions = [[1], [2, 3]]  # cst  # x^?
                         elif c.type == "linear":
@@ -816,19 +820,14 @@ class Generator:
                             ]  # x*y^2
                         else:
                             raise ValueError("Type of curve not yet implemented.")
-                        couple = ["male", female]
-                        cnt = 0
-                        for p in positions:
-                            # Alternate between male and female
-                            cnt = (cnt + 1) % 2
-                            if couple[cnt] != "male":
-                                # sub_position
-                                for s_p in p:
-                                    setattr(
-                                        n_child_curves,
-                                        "coeff{}".format(s_p),
-                                        getattr(n_child_curves, "coeff{}".format(s_p)),
-                                    )
+                        # Alternate between female and male
+                        for position in positions[::2]:
+                            for s_p in position:
+                                setattr(
+                                    n_child_curves,
+                                    "coeff{}".format(s_p),
+                                    getattr(female.curves[idx], "coeff{}".format(s_p)),
+                                )
                     curves.append(n_child_curves)
                 child.curves = curves
                 children.append(child)
