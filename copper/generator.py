@@ -63,6 +63,7 @@ class Generator:
         self.mutate = mutate
         self.bounds = bounds
         self.base_curves = base_curves
+        self.scores = {}
 
         self.num_nearest_neighbors = num_nearest_neighbors
 
@@ -152,6 +153,7 @@ class Generator:
         gen = 0
         restart = 0
         self.equipment.curves = curves
+        self.scores = {}
 
         while not self.is_target_met():
             self.pop = self.generate_population(curves)
@@ -436,7 +438,7 @@ class Generator:
         :rtype: SetofCurves
 
         """
-        new_curves = copy.deepcopy(curves[0])
+        new_curves = curves[0].copy_curves()
         for i, curve in enumerate(new_curves.curves):
             # Modify degradation coefficient instead of curve coefficients
             # for equipment using part load fraction degradation curve
@@ -473,6 +475,19 @@ class Generator:
                         pass
         return new_curves
 
+    def identify_individual(self, set_of_curves):
+        """Get an identifier for an individual, individuals with the same identifier have the same ratings.
+
+        :param copper.curves.SetofCurves set_of_curves: Set of curves
+        :return: Values of all the attributes of the curves, except the equipment
+        :rtype: tuple
+
+        """
+        return tuple(
+            tuple(value for name, value in vars(curve).items() if name != "eqp")
+            for curve in set_of_curves.curves
+        )
+
     def calc_fit(self, pop):
         """Calculate fitness of each individual in a population.
 
@@ -481,10 +496,23 @@ class Generator:
         :rtype: list
 
         """
+        # Rate each unique individual once, most individuals are either identical to others
+        # or were already rated as part of the previous call
+        previous_scores = self.scores
+        self.scores = {}
+        keys = [self.identify_individual(curves) for curves in pop]
+        for key, curves in zip(keys, pop):
+            if key not in self.scores:
+                if key in previous_scores:
+                    self.scores[key] = previous_scores[key]
+                else:
+                    self.scores[key] = (
+                        self.determine_part_load_fitness(curves),
+                        self.determine_full_load_fitness(curves),
+                    )
+
         # Determine and normalized part load efficiency fitness
-        part_load_fitnesses = [
-            self.determine_part_load_fitness(curves) for curves in pop
-        ]
+        part_load_fitnesses = [self.scores[key][0] for key in keys]
         # Candidates that cannot be rated have an infinite score, use a finite value that
         # ranks them after all others: the sum of the three normalized scores is at most 3
         max_fitness = max(
@@ -497,9 +525,7 @@ class Generator:
         ]
 
         # Determine and normalized full load efficiency fitness
-        full_load_fitnesses = [
-            self.determine_full_load_fitness(curves) for curves in pop
-        ]
+        full_load_fitnesses = [self.scores[key][1] for key in keys]
         full_load_fitnesses = [
             score / max(full_load_fitnesses) for score in full_load_fitnesses
         ]
@@ -713,7 +739,7 @@ class Generator:
         :rtype: SetofCurves
 
         """
-        new_individual = copy.deepcopy(individual)
+        new_individual = individual.copy_curves()
         for i, curve in enumerate(new_individual.curves):
             # Modify degradation coefficient instead of curve coefficients
             # for equipment using part load fraction degradation curve
@@ -764,7 +790,7 @@ class Generator:
                 # male and female curves are structured the same way
                 for _, c in enumerate(male.curves):
                     # Copy as male
-                    n_child_curves = copy.deepcopy(c)
+                    n_child_curves = copy.copy(c)
                     if c.out_var in self.vars or len(self.vars) == 0:
                         if c.type == "quad":
                             positions = [[1], [2, 3]]  # cst  # x^?
@@ -790,7 +816,7 @@ class Generator:
                             ]  # x*y^2
                         else:
                             raise ValueError("Type of curve not yet implemented.")
-                        couple = ["male", copy.deepcopy(female)]
+                        couple = ["male", female]
                         cnt = 0
                         for p in positions:
                             # Alternate between male and female

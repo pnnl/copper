@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import patch
 import copper as cp
 
 
@@ -320,3 +321,60 @@ class TestAlgorithm(TestCase):
         self.assertTrue(full_eff_alt > full_eff_target_alt * (1 - tol), full_eff_alt)
         self.assertTrue(part_eff_alt < part_eff_target_alt * (1 + tol), part_eff_alt)
         self.assertTrue(part_eff_alt > part_eff_target_alt * (1 - tol), part_eff_alt)
+
+    @staticmethod
+    def _get_generator():
+        chlr = cp.Chiller(
+            ref_cap=300,
+            ref_cap_unit="ton",
+            full_eff=0.610,
+            full_eff_unit="kW/ton",
+            part_eff=0.520,
+            part_eff_unit="kW/ton",
+            compressor_type="screw",
+            condenser_type="water",
+            compressor_speed="constant",
+        )
+        gen = cp.Generator(chlr, method="nearest_neighbor", random_seed=1)
+        gen.generate_set_of_curves(agg_only=True)
+        return gen
+
+    def test_individuals_are_independent(self):
+        gen = self._get_generator()
+        base = gen.set_of_base_curves
+        base_values = gen.identify_individual(base)
+
+        # New individuals do not modify the ones they are created from
+        individual = gen.individual([base])
+        individual_values = gen.identify_individual(individual)
+        mutated = gen.perform_mutation(individual)
+        self.assertEqual(gen.identify_individual(base), base_values)
+        self.assertEqual(gen.identify_individual(individual), individual_values)
+        self.assertNotEqual(individual_values, base_values)
+        self.assertNotEqual(gen.identify_individual(mutated), individual_values)
+
+        # The equipment is not copied
+        for set_of_curves in [individual, mutated]:
+            for curve, base_curve in zip(set_of_curves.curves, base.curves):
+                self.assertIsNot(curve, base_curve)
+                self.assertIs(curve.eqp, base_curve.eqp)
+
+    def test_individuals_are_rated_once(self):
+        gen = self._get_generator()
+        first = gen.individual([gen.set_of_base_curves])
+        second = gen.perform_mutation(first)
+        pop = [first, second, first.copy_curves()]
+        with patch.object(gen, "calc_rating", wraps=gen.calc_rating) as calc_rating:
+            fitnesses = gen.calc_fit(pop)
+            # Full and part load ratings for two unique individuals
+            self.assertEqual(calc_rating.call_count, 4)
+            self.assertEqual(fitnesses[0], fitnesses[2])
+
+            # Already rated
+            self.assertEqual(gen.calc_fit(pop), fitnesses)
+            self.assertEqual(calc_rating.call_count, 4)
+
+            # Modified individuals are rated again
+            first.curves[0].coeff1 += 0.01
+            gen.calc_fit(pop)
+            self.assertEqual(calc_rating.call_count, 6)
