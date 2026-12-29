@@ -239,11 +239,12 @@ copper run input.json
 2. Implement required methods: `calc_rated_eff()`, `get_rated_temperatures()`, `get_lib_and_filters()`
 3. Define curve types in `get_ranges()`
 4. Set the class attributes `ref_cap_var` (needed by `best_match`), `default_vars`, and `gradient_signs`
-5. If needed, override `set_curve_ref_attributes()`, `get_curve_ref_values()`, and `update_curves_ref_data()`
-6. Add library file in `copper/data/`
-7. Update `equipment_references.json` with rating standards
+5. List the inputs that should not be read from the library in `lib_ignored_fields`; all other inputs, except the curves and the part load efficiency ones, must be in every library entry. Set `recalculate_lib_part_eff` to `False` to keep the part load efficiencies from the library
+6. If needed, override `set_curve_ref_attributes()`, `get_curve_ref_values()`, and `update_curves_ref_data()`
+7. Add library file in `copper/data/`
+8. Update `equipment_references.json` with rating standards
 
-Keep equipment specific logic in the equipment classes: `curves.py` and `generator.py` should not check the type of equipment.
+Keep equipment specific logic in the equipment classes: `curves.py`, `generator.py`, and `library.py` should not check the type of equipment.
 
 ### When Debugging
 1. Check `logging` output - extensive logging throughout

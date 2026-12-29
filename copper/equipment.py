@@ -18,6 +18,12 @@ class Equipment:
     # Expected sign of the gradient of the curves for each output variable
     gradient_signs = {}
 
+    # Input fields of the equipment that are not read from the library, their default values are used
+    lib_ignored_fields = []
+
+    # Indicate if the part load efficiency from the library is replaced by a calculated one
+    recalculate_lib_part_eff = True
+
     def __init__(self):
         self.plotting_range = {}
         self.type = None
