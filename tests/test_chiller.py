@@ -305,3 +305,38 @@ class TestChiller(TestCase):
             )[0].eqp.__dict__["part_eff_ref_std"]
             == "ahri_550/590"
         )
+
+    def test_capacity_units(self):
+        # The same chiller should lead to the same results regardless of its capacity unit
+        for model in ["ect_lwt", "lct_lwt"]:
+            results = []
+            for unit in ["ton", "kW", "W"]:
+                chlr = cp.Chiller(
+                    ref_cap=cp.Units(500, "ton").conversion(unit),
+                    ref_cap_unit=unit,
+                    full_eff=0.56,
+                    full_eff_unit="kW/ton",
+                    part_eff=0.48,
+                    part_eff_unit="kW/ton",
+                    compressor_type="centrifugal",
+                    condenser_type="water",
+                    compressor_speed="variable",
+                    model=model,
+                )
+                chlr.generate_set_of_curves(method="nearest_neighbor", agg_only=True)
+                results.append(
+                    [chlr.get_ref_cond_flow_rate(), chlr.calc_rated_eff("part")]
+                    + [
+                        getattr(curve, f"coeff{i}")
+                        for curve in chlr.set_of_curves
+                        for i in range(1, curve.nb_coeffs() + 1)
+                    ]
+                )
+
+            # Heat rejected by the condenser: 500 tons of cooling and 280 kW of power
+            heat = cp.Units(500, "ton").conversion("kW") + 500 * 0.56
+            flow = heat / ((chlr.ref_lct - chlr.ref_ect) * 4.18 * 995)
+            self.assertAlmostEqual(results[0][0] / flow, 1.0, places=2)
+            for result in results[1:]:
+                for value, expected in zip(result, results[0]):
+                    self.assertAlmostEqual(value, expected, places=6)

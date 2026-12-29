@@ -128,7 +128,7 @@ class Chiller(Equipment):
         self.ref_lwt, self.ref_ect, self.ref_lct = lwt, ect, lct
 
     def get_ref_cond_flow_rate(self):
-        """Function to compute the reference condenser flow rate given ref_cap, full_eff, ref_lct and ref_lwt
+        """Function to compute the reference condenser flow rate given ref_cap, full_eff, ref_lct and ref_ect
 
         :return: Reference condenser flow rate
         :rtype: float
@@ -136,17 +136,9 @@ class Chiller(Equipment):
         """
 
         # Convert reference capacity if needed
-        if self.ref_cap_unit != "kW":
-            evap_cap_ton = Units(value=self.ref_cap, unit=self.ref_cap_unit)
-            evap_power = evap_cap_ton.conversion(new_unit="kW")
-        else:
-            evap_power = self.ref_cap
-
-        if self.ref_cap_unit != "kW/ton":
-            ref_cap = Units(value=self.ref_cap, unit=self.ref_cap_unit)
-            ref_cap = ref_cap.conversion(new_unit="kW/ton")
-        else:
-            ref_cap = self.ref_cap
+        ref_cap = Units(value=self.ref_cap, unit=self.ref_cap_unit)
+        evap_power = ref_cap.conversion(new_unit="kW")
+        ref_cap_ton = ref_cap.conversion(new_unit="ton")
 
         # Convert reference efficiency if needed
         if self.full_eff_unit != "kW/ton":
@@ -159,22 +151,15 @@ class Chiller(Equipment):
 
         # Retrieve curves
         curves = self.get_chiller_curves()
-        cap_f_t = curves["cap-f-t"]
-        eir_f_t = curves["eir-f-t"]
-        eir_f_plr = curves["eir-f-plr"]
 
-        cap_f_lwt_lct_rated = cap_f_t.evaluate(self.ref_lwt, self.ref_lct)
-        cap_f_lwt_lct = cap_f_t.evaluate(self.ref_lwt, self.ref_lct)
-        cap_op = 1.0 * cap_f_lwt_lct
-        plr = 1.0 * cap_f_lwt_lct_rated / cap_op
-
-        # Calculate compressor power [kW]
+        # Calculate compressor power [kW] at full load and reference conditions, the
+        # independent variables of the curves depend on the chiller model
         comp_power = (
-            ref_cap
+            ref_cap_ton
             * full_eff
-            * cap_f_lwt_lct
-            * eir_f_t.evaluate(self.ref_lwt, self.ref_lct)
-            * eir_f_plr.evaluate(self.ref_lct, plr)
+            * curves["cap-f-t"].get_out_reference(self)
+            * curves["eir-f-t"].get_out_reference(self)
+            * curves["eir-f-plr"].get_out_reference(self)
         )
         cond_cap = evap_power + comp_power
 
@@ -668,8 +653,9 @@ class Chiller(Equipment):
 
         self.misc_attr = {
             "model": self.model,
-            "ref_cap": self.ref_cap,
-            "ref_cap_unit": "",
+            # The capacity of the chillers in the library is in tons
+            "ref_cap": Units(self.ref_cap, self.ref_cap_unit).conversion("ton"),
+            "ref_cap_unit": "ton",
             "full_eff": full_eff_cop,
             "part_eff": part_eff_cop,
             "ref_eff_unit": "",
