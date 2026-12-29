@@ -705,3 +705,65 @@ class TestAlgorithm(TestCase):
             self.assertEqual(
                 gen.determine_normalization_fitness(curves) > 0, bool(errors)
             )
+
+    def test_missing_part_load_efficiency(self):
+        chiller = {
+            "ref_cap": 300,
+            "ref_cap_unit": "ton",
+            "full_eff": 0.61,
+            "full_eff_unit": "kW/ton",
+            "compressor_type": "screw",
+            "condenser_type": "water",
+            "compressor_speed": "constant",
+        }
+        dx = {
+            "ref_net_cap": 35000,
+            "full_eff": 11.5,
+            "full_eff_unit": "eer",
+            "compressor_type": "scroll",
+        }
+        for eqp_class, args in [
+            (cp.Chiller, chiller),
+            (cp.Chiller, {**chiller, "part_eff": 0, "part_eff_unit": "kW/ton"}),
+            (cp.UnitaryDirectExpansion, dx),
+        ]:
+            for method in ["best_match", "nearest_neighbor"]:
+                with self.subTest(eqp=eqp_class.__name__, args=args, method=method):
+                    # The part load efficiency is a target of the genetic algorithm
+                    with self.assertRaisesRegex(ValueError, "part_eff"):
+                        eqp_class(**args).generate_set_of_curves(
+                            method=method, max_gen=2, random_seed=1
+                        )
+                    # It is not needed to only get the base curves
+                    self.assertTrue(
+                        eqp_class(**args).generate_set_of_curves(
+                            method=method, agg_only=True
+                        )
+                    )
+
+    def test_missing_part_load_efficiency_unit(self):
+        # The unit of the full load efficiency is used, as for unitary DX equipment
+        coeffs = []
+        for unit in ["cop", ""]:
+            chlr = cp.Chiller(
+                ref_cap=300,
+                ref_cap_unit="ton",
+                full_eff=5.77,
+                full_eff_unit="cop",
+                part_eff=6.76,
+                part_eff_unit=unit,
+                compressor_type="screw",
+                condenser_type="water",
+                compressor_speed="constant",
+            )
+            curves = chlr.generate_set_of_curves(
+                vars=["eir-f-plr"],
+                method="nearest_neighbor",
+                tol=0.005,
+                random_seed=1,
+            )
+            self.assertAlmostEqual(
+                chlr.calc_rated_eff("part", unit="cop"), 6.76, delta=6.76 * 0.005
+            )
+            coeffs.append([c.coeff1 for c in curves])
+        self.assertEqual(coeffs[0], coeffs[1])

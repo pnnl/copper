@@ -88,6 +88,11 @@ class Generator:
         self.target_alt = self.equipment.part_eff_alt
         self.full_eff_alt = self.equipment.full_eff_alt
 
+        if not agg_only and not self.target:
+            message = "The part load efficiency (`part_eff`) of the equipment is needed to generate curves, except when `agg_only` is used."
+            logging.error(message)
+            raise ValueError(message)
+
         is_library_match = False
         if len(self.base_curves) == 0:
             if self.method == "best_match":

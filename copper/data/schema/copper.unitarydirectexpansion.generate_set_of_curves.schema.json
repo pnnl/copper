@@ -21,9 +21,9 @@
                     }
                 },
                 "method": {
-                    "description": "Aggregation method used to generate the typical curve",
+                    "description": "Method used to select the initial curves",
                     "type": "string",
-                    "enum": ["nearest_neighbor", "average", "median"]
+                    "enum": ["best_match", "nearest_neighbor", "weighted_average"]
                 },
                 "tol": {
                     "description": "Tolerance for the optimization process",

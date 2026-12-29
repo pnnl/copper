@@ -349,6 +349,111 @@ class UnitaryDirectExpansion(TestCase):
             3,
         ) == round(dx_unit_alt.indoor_fan_power, 3)
 
+    def test_indoor_fan_power_unit(self):
+        # The results should not depend on the unit used to specify the fan power
+        for capacity in [
+            {"ref_net_cap": 35.0, "ref_cap_unit": "kW"},
+            {"ref_gross_cap": 36.5, "ref_cap_unit": "kW"},
+            {"ref_net_cap": 120.0, "ref_cap_unit": "kbtu/h"},
+        ]:
+            units = {}
+            for power, unit in [(1.5, "kW"), (1500.0, "W")]:
+                dx = cp.UnitaryDirectExpansion(
+                    compressor_type="scroll",
+                    full_eff=11.5,
+                    full_eff_unit="eer",
+                    part_eff=14.0,
+                    part_eff_unit="eer",
+                    indoor_fan_power=power,
+                    indoor_fan_power_unit=unit,
+                    **capacity,
+                )
+                dx.generate_set_of_curves(method="nearest_neighbor", agg_only=True)
+                units[unit] = dx
+            with self.subTest(capacity=capacity):
+                for dx in units.values():
+                    self.assertAlmostEqual(dx.ref_gross_cap - dx.ref_net_cap, 1.5)
+                    self.assertAlmostEqual(dx.indoor_fan_power, 1.5)
+                    self.assertEqual(dx.indoor_fan_power_unit, "kW")
+                self.assertAlmostEqual(
+                    units["W"].calc_rated_eff("full", "eer"), 11.5, places=4
+                )
+                self.assertAlmostEqual(
+                    units["W"].calc_rated_eff("part", "eer"),
+                    units["kW"].calc_rated_eff("part", "eer"),
+                )
+
+    def test_control_power_input_not_modified(self):
+        # The same input can be used to define several units
+        control_power = {"1": 50.0}
+        for _ in range(2):
+            dx = cp.UnitaryDirectExpansion(
+                compressor_type="scroll",
+                full_eff=11.5,
+                full_eff_unit="eer",
+                ref_net_cap=35000,
+                control_power=control_power,
+                control_power_unit="W",
+            )
+            self.assertAlmostEqual(dx.control_power["1"], 0.05)
+        self.assertEqual(control_power, {"1": 50.0})
+
+    def test_default_fan_power_capacity_units(self):
+        # The default fan power should not depend on the unit of the gross capacity
+        for unit in ["ton", "kW", "W", "kbtu/h", "btu/h"]:
+            with self.subTest(unit=unit):
+                dx = cp.UnitaryDirectExpansion(
+                    compressor_type="scroll",
+                    full_eff=11.5,
+                    full_eff_unit="eer",
+                    ref_gross_cap=Units(35.0, "kW").conversion(unit),
+                    ref_cap_unit=unit,
+                )
+                net_cap_ton = Units(dx.ref_net_cap, "kW").conversion("ton")
+                self.assertAlmostEqual(dx.ref_gross_cap, 35.0)
+                self.assertAlmostEqual(
+                    dx.indoor_fan_power, net_cap_ton * 400 * 0.365 / 1000
+                )
+
+    def test_fan_flow_fraction(self):
+        dx = cp.UnitaryDirectExpansion(
+            compressor_type="scroll",
+            full_eff=11.5,
+            full_eff_unit="eer",
+            ref_net_cap=35.0,
+            ref_cap_unit="kW",
+            indoor_fan_power=1.0,
+            compressor_stages=[0.33, 0.66, 1.0],
+            indoor_fan_speeds=3,
+            indoor_fan_speeds_mapping={
+                "1": {
+                    "fan_flow_fraction": 0.5,
+                    "fan_power_fraction": 0.2,
+                    "compressor_stage": 1,
+                },
+                "2": {
+                    "fan_flow_fraction": 0.75,
+                    "fan_power_fraction": 0.45,
+                    "compressor_stage": 2,
+                },
+                "3": {
+                    "fan_flow_fraction": 1.0,
+                    "fan_power_fraction": 1.0,
+                    "compressor_stage": 3,
+                },
+            },
+        )
+        for stage, power, flow in [
+            (1, 0.2, 0.5),
+            (1.5, 0.325, 0.625),
+            (2, 0.45, 0.75),
+            (3, 1.0, 1.0),
+        ]:
+            with self.subTest(stage=stage):
+                fan_power, flow_fraction = dx.calc_fan_power(stage, True)
+                self.assertAlmostEqual(fan_power, power)
+                self.assertAlmostEqual(flow_fraction, flow)
+
     def test_check_lib_ieer(self):
         # Get all curves from the library
         filters = [("eqp_type", "UnitaryDirectExpansion")]
