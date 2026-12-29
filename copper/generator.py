@@ -130,6 +130,9 @@ class Generator:
         self.set_of_base_curves.eqp = self.equipment
         self.set_of_base_curves.eqp.set_of_curves = self.set_of_base_curves.curves
         if is_library_match:
+            # Curves from the library can be relative to other conditions than the rated
+            # conditions, which are the ones used to define the equipment
+            self.set_of_base_curves.normalize_at_rated_conditions(self.equipment)
             # The reference data from the library is the one of the matched equipment
             self.equipment.update_curves_ref_data(self.set_of_base_curves.curves)
         self.base_curves_outputs = None
@@ -250,15 +253,37 @@ class Generator:
                         logging.critical(
                             f"Target not met after {self.max_restart} restart; No solution was found."
                         )
+                        self.log_unmet_targets()
                         return
                 else:
                     logging.critical(
                         f"Target not met after {self.max_gen} generations; No solution was found."
                     )
+                    self.log_unmet_targets()
                     return
 
         logging.info("Target met after {} generations.".format(gen))
         return self.pop
+
+    def log_unmet_targets(self):
+        """Log the ratings of the best set of curves, and the curves that were modified, when no solution was found."""
+        ratings = []
+        for eff_type, target, unit in [
+            ("full", self.full_eff, self.equipment.full_eff_unit),
+            ("part", self.target, self.equipment.part_eff_unit),
+        ]:
+            rating = self.calc_rating(
+                eff_type=eff_type, unit=unit, apply_modifiers_at_full_load=True
+            )
+            ratings.append(
+                f"{eff_type} load efficiency: {rating:.4f} (target: {target:.4f})"
+            )
+        curves = self.equipment.set_of_curves
+        modified = sorted({c.out_var for c in curves if self.is_modified(c)})
+        message = f"Closest solution: {', '.join(ratings)}. Modified curves: {', '.join(modified)}."
+        if len(modified) < len({c.out_var for c in curves}):
+            message += " Modifying these curves only might not be sufficient to meet the targets, consider adding other output variables to `vars`."
+        logging.warning(message)
 
     def calc_rating(self, **kwargs):
         """Calculate the rated efficiency of the equipment with its current set of curves.
@@ -636,7 +661,7 @@ class Generator:
         )
 
     def get_normalization_errors(self, curves):
-        """Get the normalization error of the curves that are modified by the algorithm. When only one type of curve is modified, and it is not a capacity curve, its normalization is already constrained by the full load efficiency target.
+        """Get the normalization error of the curves that are modified by the algorithm. When only one curve is modified, and it is not a capacity curve, its normalization is already constrained by the full load efficiency target.
 
         :param list curves: List of curves
         :return: Absolute difference between the output of each curve at reference conditions and 1.0
@@ -644,8 +669,7 @@ class Generator:
 
         """
         modified_curves = [curve for curve in curves if self.is_modified(curve)]
-        out_vars = set(curve.out_var for curve in modified_curves)
-        if len(out_vars) == 1 and not any("cap" in out_var for out_var in out_vars):
+        if len(modified_curves) == 1 and "cap" not in modified_curves[0].out_var:
             return []
         return [
             abs(1.0 - curve.get_out_reference(self.equipment))
@@ -764,6 +788,20 @@ class Generator:
         pop_graded = [item[1] for item in pop_sorted]
         return pop_graded
 
+    def select_speeds(self, set_of_curves):
+        """Randomly select the speed for which curves are modified. Modifying the curves of all speeds at once makes it unlikely to improve one of them without degrading the others.
+
+        :param copper.curves.SetofCurves set_of_curves: Set of curves
+        :return: Speeds for which the curves should be modified
+        :rtype: list
+
+        """
+        speeds = sorted(
+            {str(c.speed) for c in set_of_curves.curves if self.is_modified(c)}
+        )
+        # No random selection if there is only one speed
+        return [random.choice(speeds)] if len(speeds) > 1 else speeds
+
     def perform_mutation(self, individual):
         """Mutate individual.
 
@@ -773,6 +811,7 @@ class Generator:
 
         """
         new_individual = individual.copy_curves()
+        speeds = self.select_speeds(new_individual)
         for i, curve in enumerate(new_individual.curves):
             # Modify degradation coefficient instead of curve coefficients
             # for equipment using part load fraction degradation curve
@@ -792,7 +831,7 @@ class Generator:
                     "coeff2",
                     self.equipment.degradation_coefficient,
                 )
-            elif self.is_modified(curve):
+            elif self.is_modified(curve) and str(curve.speed) in speeds:
                 idx = random.randint(1, curve.nb_coeffs())
                 reference_output = curve.get_out_reference(self.equipment)
                 setattr(
@@ -827,14 +866,17 @@ class Generator:
                 child = SetofCurves()
                 child.eqp = self.equipment
                 curves = []
+                speeds = self.select_speeds(male)
                 # male and female curves are structured the same way
                 for idx, c in enumerate(male.curves):
                     # Copy as male
                     n_child_curves = copy.copy(c)
                     # The coefficients of part load fraction curves depend on each other
                     # (see `perform_mutation`) so they should not be mixed
-                    if c.out_var != "plf-f-plr" and (
-                        c.out_var in self.vars or len(self.vars) == 0
+                    if (
+                        c.out_var != "plf-f-plr"
+                        and self.is_modified(c)
+                        and str(c.speed) in speeds
                     ):
                         if c.type == "quad":
                             positions = [[1], [2, 3]]  # cst  # x^?

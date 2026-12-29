@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import patch
 
 import copper as cp
 import matplotlib.pyplot as plt
@@ -380,3 +381,92 @@ class TestCurves(TestCase):
             round(lct, 2) == round(chlr.ref_lct, 2),
             f"Calculated LCT: {lct}. It must be the same as the reference LCT which is {round(chlr.ref_lct, 2)}",
         )
+
+    def test_aggregation_uses_selected_curves(self):
+        """The aggregated outputs should be the ones of the selected sets of curves."""
+        chlr = cp.Chiller(
+            ref_cap=300,
+            ref_cap_unit="ton",
+            full_eff=0.6,
+            full_eff_unit="kW/ton",
+            part_eff=0.5,
+            part_eff_unit="kW/ton",
+            compressor_type="centrifugal",
+            condenser_type="water",
+            compressor_speed="constant",
+        )
+        seed_curves = chlr.get_seed_curves()
+        # Some library entries do not have an efficiency and are not considered
+        self.assertTrue(
+            any(s.eqp.full_eff is None for s in seed_curves.sets_of_curves)
+            or any(s.eqp.ref_cap is None for s in seed_curves.sets_of_curves)
+        )
+        df, best_idx = seed_curves.nearest_neighbor_sort(
+            target_attr=dict(chlr.misc_attr), N=1
+        )
+        best_match = seed_curves.sets_of_curves[best_idx]
+        self.assertEqual(best_match.name, df.loc[best_idx, "name"])
+
+        # With one neighbor, the curves should be the ones obtained using the closest chiller only
+        curves = []
+        for sets in [seed_curves.sets_of_curves, [best_match]]:
+            curves.append(
+                cp.SetsofCurves(eqp=chlr, sets=sets)
+                .get_aggregated_set_of_curves(
+                    ranges=chlr.ranges,
+                    misc_attr=dict(chlr.misc_attr),
+                    method="NN_weighted_average",
+                    N=1,
+                )
+                .list_to_dict()
+            )
+        for out_var in ["eir-f-t", "cap-f-t"]:
+            self.assertAlmostEqual(
+                curves[0][out_var].evaluate(6.67, 20),
+                curves[1][out_var].evaluate(6.67, 20),
+                places=3,
+            )
+
+    def test_aggregation_unique_points(self):
+        """Rounding differences should not lead to points being used more than once."""
+        chlr = cp.Chiller(
+            ref_cap=1250,
+            ref_cap_unit="kW",
+            full_eff=5.2,
+            full_eff_unit="cop",
+            part_eff=7.4,
+            part_eff_unit="cop",
+            compressor_type="centrifugal",
+            condenser_type="water",
+            compressor_speed="constant",
+        )
+        seed_curves = chlr.get_seed_curves()
+        calc_weighted_average = seed_curves.calc_weighted_average
+        nb_points = {}
+        regression = cp.Curve.regression
+
+        def add_rounding_differences(scores, vals):
+            outputs = calc_weighted_average(scores, vals)
+            return [y * (1 + (i % 3) * 1e-15) for i, y in enumerate(outputs)]
+
+        def count_points(curve, data, curve_types):
+            nb_points.setdefault(curve.out_var, len(data))
+            regression(curve, data, curve_types)
+
+        with patch.object(
+            seed_curves, "calc_weighted_average", add_rounding_differences
+        ), patch.object(cp.Curve, "regression", count_points):
+            seed_curves.get_aggregated_set_of_curves(
+                ranges=chlr.ranges, misc_attr=chlr.misc_attr, method="weighted_average"
+            )
+        self.assertEqual(nb_points["eir-f-plr"], 20)
+        self.assertEqual(nb_points["eir-f-t"], 400)
+
+    def test_softmax(self):
+        """The scores should be valid even when all the distances are large."""
+        curves = cp.SetsofCurves(
+            eqp=cp.Chiller(1, "ton", 1, "cop", "", "water", ""), sets=[]
+        )
+        scores = curves.softmax(np.array([-30000.0, -30001.0]))
+        self.assertAlmostEqual(scores.sum(), 1.0)
+        self.assertAlmostEqual(scores[0] / scores[1], np.e)

@@ -85,7 +85,7 @@ class SetsofCurves:
 
         output_values = {}
         # Calculate values of dependent variables using the user-specified ranges
-        for set_of_curves in self.sets_of_curves:
+        for idx, set_of_curves in enumerate(self.sets_of_curves):
             for c in set_of_curves.curves:
                 if not "normalization" in ranges[c.out_var].keys():
                     raise ValueError(
@@ -111,11 +111,11 @@ class SetsofCurves:
                         )
                     )
                 ]
-                if c.out_var in output_values.keys():
-                    output_values[c.out_var].append(output_value)
-                else:
-                    output_values[c.out_var] = []
-                    output_values[c.out_var].append(output_value)
+                # Curves for different speeds are aggregated separately. Values are associated
+                # with the index of the set of curves they come from
+                output_values.setdefault((c.out_var, str(c.speed)), {})[
+                    idx
+                ] = output_value
 
         # Create new set of curves and assign its attributes based on user defined inputs
         agg_set_of_curves = SetofCurves()
@@ -123,21 +123,14 @@ class SetsofCurves:
             setattr(agg_set_of_curves, att, att_val)
 
         # Determine aggregated values for dependent variables
-        for var, vals in output_values.items():
+        for (var, speed), vals in output_values.items():
             if method == "average":
-                y_s = [list(map(lambda x: sum(x) / len(x), zip(*vals)))]
+                y_s = [list(map(lambda x: sum(x) / len(x), zip(*vals.values())))]
             elif method == "median":
-                y_s = [list(map(lambda x: statistics.median(x), zip(*vals)))]
+                y_s = [list(map(lambda x: statistics.median(x), zip(*vals.values())))]
             elif method == "weighted_average":
                 df, _ = self.nearest_neighbor_sort(target_attr=misc_attr)
-                sorted_vals = list(
-                    map(vals.__getitem__, df.index.values)
-                )  # adding this in case of NaN in dfs
-                y_s = [
-                    list(
-                        map(lambda x: np.dot(df["score"].values, x), zip(*sorted_vals))
-                    )
-                ]
+                y_s = [self.calc_weighted_average(df["score"], vals)]
             elif method == "NN_weighted_average":
                 # first make sure that the user has specified to pick N values
                 try:
@@ -145,12 +138,7 @@ class SetsofCurves:
                 except AssertionError:
                     logging.critical("Need to specify number of nearest neighbors N")
                 df, _ = self.nearest_neighbor_sort(target_attr=misc_attr, N=N)
-                sorted_vals = list(map(vals.__getitem__, df.index.values))
-                y_s = [
-                    list(
-                        map(lambda x: np.dot(df["score"].values, x), zip(*sorted_vals))
-                    )
-                ]
+                y_s = [self.calc_weighted_average(df["score"], vals)]
 
             data = pd.DataFrame(
                 [
@@ -166,6 +154,10 @@ class SetsofCurves:
                 ]
             )
             data.columns = ["X1", "X2", "Y"]
+            # Univariate curves are evaluated several times at the same points, only keep one
+            # value per point. The outputs are not compared because they can be slightly
+            # different (floating-point rounding), which depends on the processor
+            data = data.drop_duplicates(subset=["X1", "X2"])
 
             # Create new curve
             new_curve = Curve(eqp=self.eqp, c_type="")  # curve type is set later on
@@ -173,6 +165,7 @@ class SetsofCurves:
             # Assign curve attributes, assume no min/max
             # TODO: Allow min/max to be passed by user
             new_curve.out_var = var
+            new_curve.speed = speed
             new_curve.units = self.sets_of_curves[0].curves[0].units
             new_curve.x_min = -999
             new_curve.y_min = -999
@@ -205,6 +198,23 @@ class SetsofCurves:
         self.eqp.update_curves_ref_data(agg_set_of_curves.curves)
 
         return agg_set_of_curves
+
+    def calc_weighted_average(self, scores, vals):
+        """Calculate the weighted average of the outputs of curves. Sets of curves without outputs, i.e., without curve for a specific speed, are not considered.
+
+        :param pandas.Series scores: Score of the selected sets of curves, the index should be the index of the sets of curves
+        :param dict vals: Curve outputs for each set of curves, the keys should be the index of the sets of curves
+        :return: Weighted average of the curve outputs
+        :rtype: list
+
+        """
+        scores = scores[[idx in vals for idx in scores.index]]
+        if len(scores) == 0:
+            raise ValueError(
+                "None of the selected sets of curves have a curve for one of the speeds."
+            )
+        weights = scores.values / scores.values.sum()
+        return np.dot(weights, [vals[idx] for idx in scores.index]).tolist()
 
     def nearest_neighbor_sort(self, target_attr=None, vars=[], N=None):
         """This function performs the weighted average and the nearest neighbor approach.
@@ -256,7 +266,9 @@ class SetsofCurves:
                         value = Units(value, unit).conversion("cop")
                     data[var] = [value]
                 df_list.append(pd.DataFrame(data))
-            df = pd.concat(df_list)
+            # The index of the data frame is the index of the sets of curves, it should be
+            # maintained when data is removed or sorted
+            df = pd.concat(df_list, ignore_index=True)
 
             # check if there is only a single curve.
             # in that case, we select that curve, even if there are NaN values
@@ -327,13 +339,11 @@ class SetsofCurves:
         elif N is not None:
             df["score"] = x
             # first sort and pick top N candidate
-            df = df.reset_index(drop=True)
             df = df.sort_values(by="score", ascending=False)
             df = df.iloc[:N]
             df["score"] = self.softmax(df["score"])
         else:
             df["score"] = self.softmax(x)
-            df = df.reset_index(drop=True)
 
         best_curve_idx = df.index.values[np.argmax(df["score"].values)]
 
@@ -366,7 +376,10 @@ class SetsofCurves:
         :rtype: float
 
         """
-        return np.exp(x) / np.sum(np.exp(x), axis=0)
+        # Subtracting the maximum does not change the result but avoids dividing by 0 when all
+        # the distances are large
+        exp_x = np.exp(x - np.max(x))
+        return exp_x / np.sum(exp_x, axis=0)
 
     def check_vars_in_dictionary(self, vars, target_attr):
         """Function to check that the vars specified by the user exists in 'target_attr'.
@@ -401,6 +414,46 @@ class SetofCurves:
         new_set_of_curves = copy.copy(self)
         new_set_of_curves.curves = [copy.copy(curve) for curve in self.curves]
         return new_set_of_curves
+
+    def normalize_at_rated_conditions(self, eqp):
+        """Express the curves relative to the performance at the rated conditions of an equipment. All curves are scaled so their output is 1.0 at these conditions, their shape remains the same.
+
+        The reference capacity and efficiency associated with the original curves do not apply to the scaled curves, see `get_rated_modifiers`.
+
+        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
+
+        """
+        for curve in self.curves:
+            ref_output = curve.get_out_reference(eqp)
+            if not ref_output > 0:
+                raise ValueError(
+                    f"The {curve.out_var} curve of {self.name} cannot be normalized, its output at rated conditions is {ref_output}."
+                )
+            out_max = curve.out_max
+            curve.scale(1 / ref_output)
+            if curve.out_var == "eir-f-plr" and out_max == 1.0:
+                # The output cannot be higher than at full load, this also applies to the
+                # scaled curve
+                curve.out_max = out_max
+            curve.ref_x, curve.ref_y = eqp.get_ref_values(curve.out_var)
+
+    def get_rated_modifiers(self, eqp):
+        """Get the capacity and EIR modifiers of the set of curves at the rated conditions of an equipment. The curves for the highest speed are used.
+
+        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
+        :return: Capacity modifier and EIR modifier
+        :rtype: tuple
+
+        """
+        high_speed = max(int(curve.speed) for curve in self.curves)
+        cap_modifier, eir_modifier = 1.0, 1.0
+        for curve in self.curves:
+            if int(curve.speed) == high_speed:
+                if curve.out_var.startswith("cap-"):
+                    cap_modifier *= curve.get_out_reference(eqp)
+                elif curve.out_var.startswith("eir-"):
+                    eir_modifier *= curve.get_out_reference(eqp)
+        return cap_modifier, eir_modifier
 
     def get_data_for_plotting(self, curve, norm):
         """Retrieve equipment specific data for plotting set of curves.
@@ -699,6 +752,21 @@ class Curve:
         if self.type == "linear":
             out = self.coeff1 + self.coeff2 * x
         return min(max(out, self.out_min), self.out_max)
+
+    def scale(self, factor):
+        """Multiply the output of the curve, including its limits, by a factor.
+
+        :param float factor: Scaling factor
+
+        """
+        for i in range(1, self.nb_coeffs() + 1):
+            name = f"coeff{i}"
+            setattr(self, name, getattr(self, name) * factor)
+        for name in ["out_min", "out_max"]:
+            limit = getattr(self, name)
+            # +/-999 are used when there is no limit
+            if limit is not None and abs(limit) != 999:
+                setattr(self, name, limit * factor)
 
     def nb_coeffs(self):
         """Find number of curve coefficients.

@@ -164,6 +164,78 @@ class TestAlgorithm(TestCase):
         grad_val = algo.check_gradients()
         self.assertTrue(grad_val == True)
 
+    def test_best_match_normalization(self):
+        """Library curves should be scaled to 1.0 at rated conditions without changing their shape."""
+        for ref_cap, model in [(100, "ect_lwt"), (1000, "ect_lwt"), (1000, "lct_lwt")]:
+            with self.subTest(ref_cap=ref_cap, model=model):
+                chlr = cp.Chiller(
+                    ref_cap=ref_cap,
+                    ref_cap_unit="ton",
+                    full_eff=0.56,
+                    full_eff_unit="kW/ton",
+                    part_eff=0.48,
+                    part_eff_unit="kW/ton",
+                    compressor_type="centrifugal",
+                    condenser_type="water",
+                    compressor_speed="constant",
+                    model=model,
+                )
+                gen = cp.Generator(chlr, method="best_match")
+                base_curves = gen.generate_set_of_curves(agg_only=True)[0]
+                lib, _ = chlr.get_lib_and_filters()
+                lib_curves = lib.get_set_of_curves_by_name(base_curves.name)
+
+                for curve, lib_curve in zip(base_curves.curves, lib_curves.curves):
+                    self.assertAlmostEqual(curve.get_out_reference(chlr), 1.0)
+                    factor = 1 / lib_curve.get_out_reference(chlr)
+                    self.assertAlmostEqual(curve.coeff2, lib_curve.coeff2 * factor)
+                    if curve.out_var == "eir-f-plr" and lib_curve.out_max == 1.0:
+                        self.assertEqual(curve.out_max, 1.0)
+
+                # The full load efficiency should be the one of the chiller
+                self.assertAlmostEqual(chlr.calc_rated_eff("full"), 0.56, places=3)
+
+    def test_best_match_single_curve_normalized(self):
+        """Curves should be normalized when only one type of curve is modified."""
+        chlr = cp.Chiller(
+            ref_cap=1000,
+            ref_cap_unit="ton",
+            full_eff=0.55,
+            full_eff_unit="kW/ton",
+            part_eff=0.45,
+            part_eff_unit="kW/ton",
+            compressor_type="centrifugal",
+            condenser_type="water",
+            compressor_speed="variable",
+        )
+        gen = cp.Generator(chlr, method="best_match", vars=["eir-f-plr"], random_seed=1)
+        curves = gen.generate_set_of_curves()
+        self.assertIsNotNone(curves)
+        for curve in curves:
+            self.assertLess(abs(curve.get_out_reference(chlr) - 1), 0.0075)
+
+    def test_unmet_targets_message(self):
+        """A message with the closest solution should be logged if no solution is found."""
+        chlr = cp.Chiller(
+            ref_cap=100,
+            ref_cap_unit="ton",
+            full_eff=0.7,
+            full_eff_unit="kW/ton",
+            part_eff=0.58,
+            part_eff_unit="kW/ton",
+            compressor_type="centrifugal",
+            condenser_type="water",
+            compressor_speed="variable",
+        )
+        gen = cp.Generator(
+            chlr, method="best_match", vars=["cap-f-t"], random_seed=1, max_gen=2
+        )
+        with self.assertLogs(level="WARNING") as captured:
+            self.assertIsNone(gen.generate_set_of_curves())
+        self.assertIn("Closest solution", captured.output[-1])
+        self.assertIn("Modified curves: cap-f-t", captured.output[-1])
+        self.assertIn("consider adding other output variables", captured.output[-1])
+
     def test_double_targets(self):
         full_eff_target = 1.188
         full_eff_target_alt = 1.178

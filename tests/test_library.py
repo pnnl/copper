@@ -1,6 +1,7 @@
 from unittest import TestCase
 
 import copper as cp
+import copy
 import inspect
 import json
 import os
@@ -149,3 +150,48 @@ class TestLibrary(TestCase):
         # No match
         with self.assertRaises(ValueError):
             lib.find_base_curves([("eqp_type", "vrf")], chlr)
+
+    def test_best_match_rated_conditions(self):
+        """
+        Test that potential matches are compared at the rated conditions of the equipment.
+        """
+        chlr = cp.Chiller(
+            compressor_type="centrifugal",
+            condenser_type="water",
+            compressor_speed="constant",
+            ref_cap=300,
+            ref_cap_unit="ton",
+            full_eff=6.0,
+            full_eff_unit="cop",
+        )
+        lib = cp.Library(path=chiller_lib)
+
+        def add_entry(name, cap_modifier, eir_modifier, ref_cap, full_eff):
+            # Create an entry with specific modifiers at rated conditions
+            entry = copy.deepcopy(lib.data["6"])
+            entry.update(ref_cap=ref_cap, ref_cap_unit="ton", full_eff=full_eff)
+            entry["full_eff_unit"] = "cop"
+            for out_var, modifier in [
+                ("cap-f-t", cap_modifier),
+                ("eir-f-t", eir_modifier),
+                ("eir-f-plr", 1.0),
+            ]:
+                curve = lib.get_curve(out_var, entry, chlr)
+                curve.out_min, curve.out_max = None, None
+                curve.scale(modifier / curve.get_out_reference(chlr))
+                for name_att in entry["set_of_curves"][out_var]:
+                    if hasattr(curve, name_att) and (
+                        "coeff" in name_att or name_att in ["out_min", "out_max"]
+                    ):
+                        entry["set_of_curves"][out_var][name_att] = getattr(
+                            curve, name_att
+                        )
+            return {name: entry}
+
+        matches = {
+            # Same reference values as the chiller, but different rated values
+            **add_entry("reference", 0.8, 1.25, 300, 6.0),
+            # Same rated values as the chiller: 375 x 0.8 = 300 tons, 7.5 / 1.25 = 6.0
+            **add_entry("rated", 0.8, 1.25, 375, 7.5),
+        }
+        self.assertEqual(lib.get_best_match(chlr, matches), "rated")
