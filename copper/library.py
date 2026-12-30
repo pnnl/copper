@@ -30,11 +30,19 @@ class Library:
         # Load library
         self.data = json.loads(open(self.path, "r").read())
 
+        # Curves used to be stored by name instead of in a list
+        for vals in self.data.values():
+            if isinstance(vals["set_of_curves"], dict):
+                vals["set_of_curves"] = [
+                    {"out_var": name, **curve}
+                    for name, curve in vals["set_of_curves"].items()
+                ]
+
         # Determine the number of speeds covered by the curves of each item, stored as a string
         # so it can be used as a filter
         for vals in self.data.values():
             vals["nb_speeds"] = str(
-                max(int(c.get("speed", 1)) for c in vals["set_of_curves"].values())
+                max(int(c.get("speed", 1)) for c in vals["set_of_curves"])
             )
 
         # Calculate part load efficiency for each item in the library
@@ -208,11 +216,7 @@ class Library:
             # Create new SetofCurves and Curve objects for all the
             # sets of curves identified as matching the filters
             for c in self.data[name]["set_of_curves"]:
-                c_lst.append(
-                    self.get_curve(
-                        c, self.data[name], eqp=self.load_obj(self.data[name])
-                    )
-                )
+                c_lst.append(self.get_curve(c, eqp=self.load_obj(self.data[name])))
             c_set.name = name
             c_set.curves = c_lst
             set_of_curvess.append(c_set)
@@ -276,38 +280,30 @@ class Library:
         # Define curve objects
         try:
             for c in self.data[name]["set_of_curves"]:
-                c_lst.append(
-                    self.get_curve(
-                        c, self.data[name], eqp=self.load_obj(self.data[name])
-                    )
-                )
+                c_lst.append(self.get_curve(c, eqp=self.load_obj(self.data[name])))
             # Add curves to set of curves object
             c_set.curves = c_lst
             return c_set
         except:
             raise ValueError("Cannot find curve in library.")
 
-    def get_curve(self, c, c_name, eqp):
-        """Retrieve individual attribute of a curve object.
+    def get_curve(self, c, eqp):
+        """Create a curve object using data from the library.
 
-        :param Curve c: Curve object
-        :param str c_name: Name of the curve object
-        :param str eqp_type: Type of equipment associated with the curve
+        :param dict c: Curve data in a dict format
+        :param eqp: Instance of the equipment associated with the curve (e.g. copper.chiller.Chiller)
         :return: Curve object
         :rtype: Curve
 
         """
-        # Curve properties
-        c_prop = c_name["set_of_curves"][c]
         # Initialize curve object
-        c_obj = Curve(eqp, c_prop["type"])
-        c_obj.out_var = c
+        c_obj = Curve(eqp, c["type"])
         # Retrieve all attributes of the curve object
-        for c_att in list(Curve(eqp, c_prop["type"]).__dict__):
+        for c_att in list(Curve(eqp, c["type"]).__dict__):
             # Set the attribute of new Curve object
             # if attribute are identified in database entry
-            if c_att in list(c_prop.keys()):
-                c_obj.__dict__[c_att] = c_prop[c_att]
+            if c_att in list(c.keys()):
+                c_obj.__dict__[c_att] = c[c_att]
         return c_obj
 
     def find_base_curves(self, filters, eqp):
@@ -369,7 +365,7 @@ class Library:
                 # conditions than the rated conditions of the equipment
                 set_of_curves = SetofCurves()
                 set_of_curves.curves = [
-                    self.get_curve(c, val, eqp=eqp) for c in val["set_of_curves"]
+                    self.get_curve(c, eqp=eqp) for c in val["set_of_curves"]
                 ]
                 cap_modifier, eir_modifier = set_of_curves.get_rated_modifiers(eqp)
                 if not (cap_modifier > 0 and eir_modifier > 0):

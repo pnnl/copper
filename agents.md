@@ -110,7 +110,7 @@ IEER and IPLV are part load metrics, not units. Express them in one of the units
 
 ### File Naming
 - Test files: `test_*.py`
-- Data files: `*_curves.json` for curve libraries
+- Data files: `*_curves.json` for curve libraries. The curves of each entry are stored in a list (`set_of_curves`), and identified by `out_var` and `speed` ("1" if not specified). `Library` converts entries with curves stored by name (previous format) when loading them
 
 ## Common Workflows
 
