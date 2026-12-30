@@ -2,15 +2,36 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import copper as cp
+import copy
+import csv
+import json
 import matplotlib.pyplot as plt
 import numpy as np
 import CoolProp.CoolProp as CP
 import os
 import re
+import tempfile
 import pandas as pd
 
 location = os.path.dirname(os.path.realpath(__file__))
 chiller_lib = os.path.join(location, "../copper/data", "chiller_curves.json")
+dx_lib = os.path.join(location, "../copper/data", "unitarydirectexpansion_curves.json")
+
+
+def to_deg_f(temp):
+    return cp.Units(temp, "degC").conversion("degF")
+
+
+def parse_doe2_curves(content):
+    """Parse the CURVE-FIT commands of a DOE-2 input file."""
+    curves = {}
+    for name, curve_type, coeffs in re.findall(
+        r'"([^"]+)" = CURVE-FIT\s+TYPE\s+= (\S+)\s+INPUT-TYPE\s+= COEFFICIENTS\s+'
+        r"COEF\s+= \(([^)]*)\)\s+\.\.",
+        content,
+    ):
+        curves[name] = (curve_type, [float(c) for c in coeffs.split(",")])
+    return curves
 
 
 class TestCurves(TestCase):
@@ -124,6 +145,252 @@ class TestCurves(TestCase):
         assert c.y_min == 50.0
         assert c.x_max == 60.08
         assert c.y_max == 104
+
+    def _get_chiller_curves(self):
+        # Aggregated curves do not have practical limits
+        chlr = cp.Chiller(
+            ref_cap=300,
+            ref_cap_unit="ton",
+            full_eff=0.61,
+            full_eff_unit="kW/ton",
+            part_eff=0.52,
+            part_eff_unit="kW/ton",
+            compressor_type="screw",
+            condenser_type="water",
+            compressor_speed="constant",
+        )
+        set_of_curves = chlr.generate_set_of_curves(
+            method="nearest_neighbor", agg_only=True
+        )[0]
+        return chlr, set_of_curves
+
+    def test_ip_conversion_library(self):
+        """The output of the curves should be the same after converting them to IP units."""
+        nb_curves = 0
+        for lib_path in [chiller_lib, dx_lib]:
+            lib = cp.Library(path=lib_path)
+            for name, props in lib.content().items():
+                # Heat recovery chillers are not supported
+                if props["condenser_type"] == "hr_scroll":
+                    continue
+                for curve in lib.get_set_of_curves_by_name(name).curves:
+                    curve_ip = copy.copy(curve)
+                    curve_ip.convert_coefficients_to_ip()
+                    self.assertEqual(curve_ip.units, "ip")
+                    two_vars = curve.type in ["bi_quad", "bi_cub"]
+                    x_is_temp = "-f-t" in curve.out_var or two_vars
+                    y_is_temp = "-f-t" in curve.out_var
+                    for x in [2.0, 7.0, 25.0, 45.0] if x_is_temp else [0.1, 0.5, 1.0]:
+                        for y in [10.0, 30.0, 50.0] if y_is_temp else [0.1, 0.5, 1.0]:
+                            self.assertAlmostEqual(
+                                curve_ip.evaluate(
+                                    to_deg_f(x) if x_is_temp else x,
+                                    to_deg_f(y) if y_is_temp else y,
+                                ),
+                                curve.evaluate(x, y),
+                                places=8,
+                                msg=f"{name} {curve.out_var}",
+                            )
+                    nb_curves += 1
+        self.assertGreater(nb_curves, 1800)
+
+    def test_ip_conversion_generated_curves(self):
+        chlr, set_of_curves = self._get_chiller_curves()
+        for curve in set_of_curves.curves:
+            with self.subTest(out_var=curve.out_var):
+                curve_ip = copy.copy(curve)
+                curve_ip.convert_coefficients_to_ip()
+                # Reference values are converted too
+                self.assertAlmostEqual(
+                    curve_ip.evaluate(curve_ip.ref_x, curve_ip.ref_y),
+                    curve.evaluate(curve.ref_x, curve.ref_y),
+                )
+                self.assertAlmostEqual(curve_ip.ref_lwt, 44.0)
+                self.assertAlmostEqual(curve_ip.ref_ect, 85.0)
+                self.assertAlmostEqual(curve_ip.ref_lct, 94.3)
+                # About 3 gpm/ton
+                self.assertAlmostEqual(
+                    curve_ip.ref_cond_fluid_flow,
+                    cp.Units(curve.ref_cond_fluid_flow, "m3/s").conversion("gpm"),
+                )
+                self.assertTrue(2.5 < curve_ip.ref_cond_fluid_flow / 300 < 3.5)
+                # Curves already in IP units are not modified
+                converted = dict(vars(curve_ip))
+                curve_ip.convert_coefficients_to_ip()
+                self.assertEqual(vars(curve_ip), converted)
+
+    def test_export_units(self):
+        chlr, set_of_curves = self._get_chiller_curves()
+        original = [dict(vars(c)) for c in set_of_curves.curves]
+        expected = {}
+        for curve in set_of_curves.curves:
+            curve_ip = copy.copy(curve)
+            curve_ip.convert_coefficients_to_ip()
+            expected[curve.out_var] = {"si": curve, "ip": curve_ip}
+        with tempfile.TemporaryDirectory() as folder:
+            for args, units in [
+                ({}, "si"),
+                ({"units": "si"}, "si"),
+                ({"units": "ip"}, "ip"),
+            ]:
+                with self.subTest(args=args):
+                    name = "_".join(["curves", *args.values()])
+                    for fmt in ["json", "csv"]:
+                        self.assertTrue(
+                            set_of_curves.export(folder, fmt=fmt, name=name, **args)
+                        )
+                    with open(os.path.join(folder, f"{name}.json")) as f:
+                        exported = json.load(f)[name]
+                    self.assertEqual(len(exported), 3)
+                    for c in exported:
+                        curve = expected[c["out_var"]][units]
+                        self.assertEqual(c["units"], units)
+                        self.assertEqual(c["coeff1"], curve.coeff1)
+                        self.assertEqual(c["ref_lwt"], curve.ref_lwt)
+                    with open(os.path.join(folder, f"{name}.csv")) as f:
+                        rows = list(csv.reader(f))
+                    self.assertEqual(len(rows), 3)
+                    for row in rows:
+                        self.assertEqual(row[2], units)
+                        self.assertEqual(float(row[8]), expected[row[1]][units].coeff1)
+
+            # EnergyPlus uses SI units, DOE-2 uses IP units
+            for fmt, units in [("idf", "ip"), ("inp", "si"), ("json", "metric")]:
+                with self.subTest(fmt=fmt, units=units):
+                    with self.assertRaisesRegex(ValueError, "units"):
+                        set_of_curves.export(folder, fmt=fmt, name="bad", units=units)
+                    self.assertFalse(os.path.exists(os.path.join(folder, f"bad.{fmt}")))
+
+        # Curves are not modified when they are exported
+        self.assertEqual([vars(c) for c in set_of_curves.curves], original)
+
+    def test_export_doe2(self):
+        chlr, set_of_curves = self._get_chiller_curves()
+        with tempfile.TemporaryDirectory() as folder:
+            set_of_curves.export(folder, fmt="inp", name="Chiller")
+            with open(os.path.join(folder, "Chiller.inp")) as f:
+                content = f.read()
+        curves = parse_doe2_curves(content)
+        self.assertEqual(
+            {name: curve_type for name, (curve_type, _) in curves.items()},
+            {
+                "Chiller_eir-f-t": "BI-QUADRATIC",
+                "Chiller_cap-f-t": "BI-QUADRATIC",
+                "Chiller_eir-f-plr": "QUADRATIC",
+            },
+        )
+        # Z = C1 + C2 X + C3 X^2 + C4 Y + C5 Y^2 + C6 X Y, in deg. F
+        for curve in set_of_curves.curves:
+            coeffs = curves[f"Chiller_{curve.out_var}"][1]
+            if curve.out_var == "eir-f-plr":
+                points = [(x, 0.0, x, 0.0) for x in [0.25, 0.5, 1.0]]
+            else:
+                points = [
+                    (to_deg_f(x), to_deg_f(y), x, y)
+                    for x in [5.0, 6.67, 10.0]
+                    for y in [18.0, 29.4, 35.0]
+                ]
+            for x, y, x_si, y_si in points:
+                terms = [1, x, x**2, y, y**2, x * y]
+                self.assertAlmostEqual(
+                    sum(c * term for c, term in zip(coeffs, terms)),
+                    curve.evaluate(x_si, y_si),
+                    places=5,
+                )
+
+    def test_export_doe2_format(self):
+        chlr, _ = self._get_chiller_curves()
+        curve = cp.Curve(eqp=chlr, c_type="bi_quad")
+        curve.out_var, curve.units = "eir-f-t", "ip"
+        for i, coeff in enumerate(
+            [0.9452633, -0.0094199, 0.000227, 0.0004805, -0.0000045, -0.0000599]
+        ):
+            setattr(curve, f"coeff{i + 1}", coeff)
+        set_of_curves = cp.SetofCurves()
+        set_of_curves.curves = [curve]
+        with tempfile.TemporaryDirectory() as folder:
+            set_of_curves.export(folder, fmt="inp", name="DX")
+            with open(os.path.join(folder, "DX.inp")) as f:
+                content = f.read()
+        self.assertEqual(
+            content,
+            """"DX_eir-f-t" = CURVE-FIT
+   TYPE             = BI-QUADRATIC
+   INPUT-TYPE       = COEFFICIENTS
+   COEF             = ( 0.9452633000, -0.0094199000, 0.0002270000,
+                        0.0004805000, -0.0000045000, -0.0000599000 )
+   ..
+""",
+        )
+
+    def test_export_doe2_multi_speed(self):
+        # Each curve should have a unique name
+        lib = cp.Library(path=dx_lib)
+        name = max(lib.data, key=lambda n: len(lib.data[n]["set_of_curves"]))
+        set_of_curves = lib.get_set_of_curves_by_name(name)
+        with tempfile.TemporaryDirectory() as folder:
+            set_of_curves.export(folder, fmt="inp", name="DX")
+            with open(os.path.join(folder, "DX.inp")) as f:
+                curves = parse_doe2_curves(f.read())
+        self.assertEqual(len(curves), len(set_of_curves.curves))
+        self.assertIn("DX_eir-f-t", curves)
+        self.assertIn("DX_eir-f-t_2", curves)
+
+    def test_export_doe2_name_length(self):
+        # Names are limited to 32 characters in DOE-2, the longest suffix is `_eir-f-plr`
+        _, set_of_curves = self._get_chiller_curves()
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertNoLogs(level="WARNING"):
+                set_of_curves.export(folder, fmt="inp", name="a" * 22)
+                # The limit only applies to DOE-2
+                set_of_curves.export(folder, fmt="json", name="b" * 40)
+            with self.assertLogs(level="WARNING") as logs:
+                set_of_curves.export(folder, fmt="inp", name="c" * 23)
+            self.assertEqual(len(logs.output), 1)
+            self.assertIn("32 characters", logs.output[0])
+            self.assertIn("c" * 23 + "_eir-f-plr", logs.output[0])
+            self.assertNotIn("c" * 23 + "_eir-f-t", logs.output[0])
+            # The curves are still exported, with their full name
+            with open(os.path.join(folder, "c" * 23 + ".inp")) as f:
+                self.assertIn("c" * 23 + "_eir-f-plr", parse_doe2_curves(f.read()))
+
+    def test_export_doe2_unsupported_type(self):
+        lib = cp.Library(path=chiller_lib)
+        name = next(n for n, p in lib.data.items() if p["model"] == "lct_lwt")
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "bi_cub"):
+                lib.get_set_of_curves_by_name(name).export(folder, "inp", "lct")
+            self.assertEqual(os.listdir(folder), [])
+
+    def test_generation_export_units(self):
+        args = {"method": "nearest_neighbor", "vars": ["eir-f-plr"], "tol": 0.005}
+        chlr, _ = self._get_chiller_curves()
+        with tempfile.TemporaryDirectory() as folder:
+            for fmt, units in [("inp", None), ("json", "ip")]:
+                self.assertTrue(
+                    chlr.generate_set_of_curves(
+                        **args,
+                        random_seed=1,
+                        export_path=folder,
+                        export_format=fmt,
+                        export_name="curves",
+                        export_units=units,
+                    )
+                )
+            with open(os.path.join(folder, "curves.json")) as f:
+                self.assertEqual({c["units"] for c in json.load(f)["curves"]}, {"ip"})
+            with open(os.path.join(folder, "curves.inp")) as f:
+                self.assertEqual(len(parse_doe2_curves(f.read())), 3)
+            # Invalid inputs are identified before generating curves
+            with patch.object(cp.Generator, "generate_set_of_curves") as generate:
+                with self.assertRaisesRegex(ValueError, "units"):
+                    chlr.generate_set_of_curves(
+                        **args,
+                        export_path=folder,
+                        export_format="idf",
+                        export_units="ip",
+                    )
+                generate.assert_not_called()
 
     def test_agg(self):
         filters = [
