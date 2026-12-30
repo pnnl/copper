@@ -5,9 +5,11 @@ import copy
 import inspect
 import json
 import os
+import tempfile
 
 location = os.path.dirname(os.path.realpath(__file__))
 chiller_lib = os.path.join(location, "../copper/data", "chiller_curves.json")
+dx_lib = os.path.join(location, "../copper/data", "unitarydirectexpansion_curves.json")
 
 
 class TestLibrary(TestCase):
@@ -92,12 +94,7 @@ class TestLibrary(TestCase):
         """
         Test that the fields from the library are correctly passed to the equipment.
         """
-        dx_lib = cp.Library(
-            path=os.path.join(
-                location, "../copper/data", "unitarydirectexpansion_curves.json"
-            )
-        )
-        for lib in [cp.Library(path=chiller_lib), dx_lib]:
+        for lib in [cp.Library(path=chiller_lib), cp.Library(path=dx_lib)]:
             data = next(iter(lib.content().values()))
             eqp_class = lib.get_eqp_class(data)
             all_args = inspect.signature(eqp_class.__init__).parameters
@@ -117,11 +114,8 @@ class TestLibrary(TestCase):
         """
         Test that the part load efficiencies of unitary DX equipment are the ones from the library.
         """
-        dx_lib_path = os.path.join(
-            location, "../copper/data", "unitarydirectexpansion_curves.json"
-        )
-        lib = cp.Library(path=dx_lib_path)
-        with open(dx_lib_path) as f:
+        lib = cp.Library(path=dx_lib)
+        with open(dx_lib) as f:
             data = json.load(f)
         for name, props in lib.content().items():
             self.assertEqual(props["part_eff"], data[name]["part_eff"])
@@ -151,6 +145,57 @@ class TestLibrary(TestCase):
         with self.assertRaises(ValueError):
             lib.find_base_curves([("eqp_type", "vrf")], chlr)
 
+    def test_library_format(self):
+        """
+        Test that the curves are stored in lists, with only one curve per output variable and speed.
+        """
+        for lib_path in [chiller_lib, dx_lib]:
+            with open(lib_path) as f:
+                data = json.load(f)
+            for name, props in data.items():
+                with self.subTest(lib=os.path.basename(lib_path), name=name):
+                    self.assertIsInstance(props["set_of_curves"], list)
+                    curves = [
+                        (c["out_var"], str(c.get("speed", 1)))
+                        for c in props["set_of_curves"]
+                    ]
+                    self.assertEqual(len(curves), len(set(curves)))
+
+    def test_keyed_curves(self):
+        """
+        Test that libraries with curves stored by name (previous format) can still be used.
+        """
+
+        def get_curves(lib, name):
+            return [
+                {att: val for att, val in vars(c).items() if att != "eqp"}
+                for c in lib.get_set_of_curves_by_name(name).curves
+            ]
+
+        for lib_path in [chiller_lib, dx_lib]:
+            with open(lib_path) as f:
+                data = json.load(f)
+            # Use the entry with the highest number of curves
+            name = max(data, key=lambda n: len(data[n]["set_of_curves"]))
+            lib = cp.Library(path=lib_path)
+            keyed_curves = {}
+            for curve in copy.deepcopy(data[name]["set_of_curves"]):
+                speed = str(curve.get("speed", 1))
+                if speed == "1":
+                    # The name of the curve is used when `out_var` is not specified
+                    keyed_curves[curve.pop("out_var")] = curve
+                else:
+                    keyed_curves[f"{curve['out_var']}_{speed}"] = curve
+            data[name]["set_of_curves"] = keyed_curves
+            with tempfile.TemporaryDirectory() as folder:
+                keyed_lib_path = os.path.join(folder, "keyed_curves.json")
+                with open(keyed_lib_path, "w") as f:
+                    json.dump({name: data[name]}, f)
+                keyed_lib = cp.Library(path=keyed_lib_path)
+            with self.subTest(lib=os.path.basename(lib_path)):
+                self.assertEqual(get_curves(keyed_lib, name), get_curves(lib, name))
+                self.assertEqual(keyed_lib.data[name], lib.data[name])
+
     def test_best_match_rated_conditions(self):
         """
         Test that potential matches are compared at the rated conditions of the equipment.
@@ -176,16 +221,17 @@ class TestLibrary(TestCase):
                 ("eir-f-t", eir_modifier),
                 ("eir-f-plr", 1.0),
             ]:
-                curve = lib.get_curve(out_var, entry, chlr)
+                curve_data = next(
+                    c for c in entry["set_of_curves"] if c["out_var"] == out_var
+                )
+                curve = lib.get_curve(curve_data, chlr)
                 curve.out_min, curve.out_max = None, None
                 curve.scale(modifier / curve.get_out_reference(chlr))
-                for name_att in entry["set_of_curves"][out_var]:
+                for name_att in curve_data:
                     if hasattr(curve, name_att) and (
                         "coeff" in name_att or name_att in ["out_min", "out_max"]
                     ):
-                        entry["set_of_curves"][out_var][name_att] = getattr(
-                            curve, name_att
-                        )
+                        curve_data[name_att] = getattr(curve, name_att)
             return {name: entry}
 
         matches = {
