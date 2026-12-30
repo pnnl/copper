@@ -8,3 +8,4 @@
 *.pyc
 *pytest_cache
 .claude/settings.json
+.DS_Store
