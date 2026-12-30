@@ -57,6 +57,9 @@ class TestRating(TestCase):
         degF_ = cp.Units(0, "degF")
         self.assertTrue(round(degF_.conversion("degC"), 2) == -17.78)
 
+    def test_flow_conversion(self):
+        self.assertAlmostEqual(cp.Units(0.1, "m3/s").conversion("gpm"), 1585.03, 2)
+
     def test_capacity_conversions(self):
         # Same capacity expressed in all units
         capacities = {

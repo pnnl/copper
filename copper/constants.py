@@ -39,3 +39,33 @@ MAINTAIN_REFERENCE_PROBABILITY = 0.5
 # Maximum number of attempts at randomly modifying a coefficient of a curve without its
 # output at reference conditions being negative
 MAX_COEFFICIENT_ATTEMPTS = 100
+
+# Exponents of the independent variables (x, y) associated with each curve coefficient
+BI_QUAD_TERMS = [(0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 1)]
+CURVE_TERMS = {
+    "linear": [(0, 0), (1, 0)],
+    "quad": [(0, 0), (1, 0), (2, 0)],
+    "cubic": [(0, 0), (1, 0), (2, 0), (3, 0)],
+    "bi_quad": BI_QUAD_TERMS,
+    "bi_cub": BI_QUAD_TERMS + [(3, 0), (0, 3), (2, 1), (1, 2)],
+}
+
+# Export formats, and the units that the curves can be exported in, the first one is the
+# default. EnergyPlus (idf) only uses SI units, and DOE-2 (inp) only uses IP units
+EXPORT_UNITS = {
+    "json": ["si", "ip"],
+    "csv": ["si", "ip"],
+    "idf": ["si"],
+    "inp": ["ip"],
+}
+
+# Types of curves in DOE-2, the coefficients are in the same order as in Copper
+DOE2_CURVE_TYPES = {
+    "linear": "LINEAR",
+    "quad": "QUADRATIC",
+    "cubic": "CUBIC",
+    "bi_quad": "BI-QUADRATIC",
+}
+
+# Maximum number of characters in the name of a DOE-2 curve
+DOE2_MAX_NAME_LENGTH = 32

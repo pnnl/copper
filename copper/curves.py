@@ -14,6 +14,12 @@ import statsmodels.api as sm
 import statistics
 import itertools
 import logging
+from copper.constants import (
+    CURVE_TERMS,
+    DOE2_CURVE_TYPES,
+    DOE2_MAX_NAME_LENGTH,
+    EXPORT_UNITS,
+)
 from copper.units import *
 
 
@@ -527,24 +533,106 @@ class SetofCurves:
 
         return True
 
-    def export(self, path="./", fmt="idf", name=""):
-        """Export curves to simulation engine input format.
+    @staticmethod
+    def check_export_units(fmt, units=None):
+        """Check that curves can be exported using a specific format and units.
+
+        :param str fmt: Export format: `csv`, `json`, `idf`, or `inp`
+        :param str units: Units of the independent variables of the curves: `si` or `ip`
+
+        """
+        if fmt not in EXPORT_UNITS:
+            message = f"{fmt} is not a valid export format. Choices are {', '.join(EXPORT_UNITS)}."
+        elif units is not None and units not in EXPORT_UNITS[fmt]:
+            message = f"{units} is not a valid choice of units for the {fmt} format. Choices are: {', '.join(EXPORT_UNITS[fmt])}."
+        else:
+            return
+        logging.error(message)
+        raise ValueError(message)
+
+    def get_doe2_curves(self, name):
+        """Get the DOE-2 input (`CURVE-FIT` commands) of the curves, which should be in IP units.
+
+        :param str name: Name of the set of curves
+        :return: DOE-2 input
+        :rtype: str
+
+        """
+        commands = []
+        long_names = []
+        for curve in self.curves:
+            if curve.type not in DOE2_CURVE_TYPES:
+                message = f"The {curve.out_var} curve cannot be exported to DOE-2, {curve.type} curves are not supported."
+                logging.error(message)
+                raise ValueError(message)
+            curve_name = f"{name}_{curve.out_var}"
+            if str(curve.speed) != "1":
+                curve_name += f"_{curve.speed}"
+            if len(curve_name) > DOE2_MAX_NAME_LENGTH:
+                long_names.append(curve_name)
+            coeffs = [
+                f"{getattr(curve, f'coeff{i + 1}'):.10f}"
+                for i in range(len(CURVE_TERMS[curve.type]))
+            ]
+            # Three coefficients per line
+            coeffs = (",\n" + " " * 24).join(
+                ", ".join(coeffs[i : i + 3]) for i in range(0, len(coeffs), 3)
+            )
+            commands.append(
+                f'"{curve_name}" = CURVE-FIT\n'
+                f"   TYPE             = {DOE2_CURVE_TYPES[curve.type]}\n"
+                "   INPUT-TYPE       = COEFFICIENTS\n"
+                f"   COEF             = ( {coeffs} )\n"
+                "   ..\n"
+            )
+        if len(long_names) > 0:
+            logging.warning(
+                f"The names of DOE-2 curves are limited to {DOE2_MAX_NAME_LENGTH} characters, use a shorter export name. Names that are too long: {', '.join(long_names)}."
+            )
+        return "\n".join(commands)
+
+    def export(self, path="./", fmt="idf", name="", units=None):
+        """Export curves to simulation engine input format. The curves of the set are not modified.
 
         :param str path: Path and file name, do not include the extension,
                          it will be added based on the simulation engine
                          of the SetofCurves object.
-        :param str fmt: Input format type. Currently supported: csv, json, idf.
+        :param str fmt: Input format type. Currently supported: csv, json, idf (EnergyPlus), inp (DOE-2).
         :param str name: Name of the set of curves.
+        :param str units: Units of the independent variables of the curves: `si` (deg. C) or `ip` (deg. F).
+                          By default, `ip` for DOE-2, and the current units of the curves for other formats.
         :return: Success
         :rtype: bool
 
         """
+        self.check_export_units(fmt, units)
+        if fmt == "inp":
+            units = "ip"
+        if units == "ip":
+            set_of_curves = self.copy_curves()
+            for curve in set_of_curves.curves:
+                curve.convert_coefficients_to_ip()
+            curves = set_of_curves.curves
+        else:
+            curves = self.curves
+            if units == "si" and any(curve.units != "si" for curve in curves):
+                message = "Curves in IP units cannot be exported in SI units."
+                logging.error(message)
+                raise ValueError(message)
+
+        if fmt == "inp":
+            doe2_name = name or self.name.replace("/", "_").replace(" ", "_")
+            doe2_curves = set_of_curves.get_doe2_curves(doe2_name)
+            with open(os.path.join(path, f"{doe2_name}.inp"), "w") as f:
+                f.write(doe2_curves)
+            return True
+
         if fmt == "json":
             curve_export = {}
             curve_export[name] = []
         else:
             curve_export = ""
-        for curve in self.curves:
+        for curve in curves:
             curve_type = curve.type
             if name != "":
                 curve_name = name
@@ -606,8 +694,7 @@ class SetofCurves:
                 filen.write(curve_export)
                 curve_export = ""
             elif fmt == "json":
-                c = curve.__dict__
-                c.pop("eqp")
+                c = {att: val for att, val in vars(curve).items() if att != "eqp"}
                 curve_export[name].append(c)
         if fmt == "json":
             with open(os.path.join(path, f"{name}.json"), "w", encoding="utf-8") as f:
@@ -991,25 +1078,58 @@ class Curve:
         self.regression(data, [self.type])
 
     def convert_coefficients_to_ip(self):
-        """Convert curve coefficient to imperial units"""
-        if self.units == "si":
-            data_pts = []
-            if "f-t" in self.out_var and "bi" in self.type:
-                for x in np.linspace(self.x_min, self.x_max, 5):
-                    for y in np.linspace(self.y_min, self.y_max, 5):
-                        x_ip = Units(x, "degC")
-                        y_ip = Units(y, "degC")
-                        data_pt = [
-                            x_ip.conversion("degF"),
-                            y_ip.conversion("degF"),
-                            self.evaluate(x, y),
-                        ]
-                        data_pts.append(data_pt)
-            if len(data_pts) > 0:
-                data = pd.DataFrame(data_pts, columns=["X1", "X2", "Y"])
-                self.regression(data, self.type)
-                self.x_min = Units(self.x_min, "degC").conversion("degF")
-                self.x_max = Units(self.x_max, "degC").conversion("degF")
-                self.y_min = Units(self.y_min, "degC").conversion("degF")
-                self.y_max = Units(self.y_max, "degC").conversion("degF")
-                self.units = "ip"
+        """Convert the curve to imperial units: the coefficients, limits, and reference values are converted so the output of the curve remains the same when temperatures are in deg. F. Independent variables which are not temperatures (e.g., part load ratio) do not change."""
+        if self.units != "si":
+            return
+
+        def to_ip(value, unit, new_unit):
+            # Missing values, and values used when there are no limits, are not converted
+            if value is None or abs(value) == 999:
+                return value
+            return Units(value, unit).conversion(new_unit)
+
+        # Both variables are temperatures for curves as a function of temperature. The first
+        # variable of part load curves with two variables is the leaving condenser temperature
+        terms = CURVE_TERMS[self.type]
+        has_two_vars = any(y_exp > 0 for _, y_exp in terms)
+        y_is_temp = has_two_vars and "-f-t" in self.out_var
+        x_is_temp = "-f-t" in self.out_var or (
+            has_two_vars and "-f-plr" in self.out_var
+        )
+
+        # Substitute the temperatures in deg. C by their expression in deg. F, a + b * T
+        a = Units(0.0, "degF").conversion("degC")
+        b = Units(1.0, "degF").conversion("degC") - a
+        coeffs = dict.fromkeys(terms, 0.0)
+        for i, (x_exp, y_exp) in enumerate(terms):
+            x_poly = np.polynomial.polynomial.polypow(
+                [a, b] if x_is_temp else [0.0, 1.0], x_exp
+            )
+            y_poly = np.polynomial.polynomial.polypow(
+                [a, b] if y_is_temp else [0.0, 1.0], y_exp
+            )
+            for new_x_exp, x_coeff in enumerate(x_poly):
+                for new_y_exp, y_coeff in enumerate(y_poly):
+                    factor = float(x_coeff * y_coeff)
+                    if factor != 0:
+                        coeffs[(new_x_exp, new_y_exp)] += (
+                            getattr(self, f"coeff{i + 1}") * factor
+                        )
+        for i, term in enumerate(terms):
+            setattr(self, f"coeff{i + 1}", coeffs[term])
+
+        # Convert limits and reference values
+        for var, is_temp in [("x", x_is_temp), ("y", y_is_temp)]:
+            if is_temp:
+                for att in [f"{var}_min", f"{var}_max", f"ref_{var}"]:
+                    setattr(self, att, to_ip(getattr(self, att), "degC", "degF"))
+        for att, unit, new_unit in [
+            ("ref_lwt", "degC", "degF"),
+            ("ref_ect", "degC", "degF"),
+            ("ref_lct", "degC", "degF"),
+            ("ref_evap_fluid_flow", "m3/s", "gpm"),
+            ("ref_cond_fluid_flow", "m3/s", "gpm"),
+        ]:
+            if hasattr(self, att):
+                setattr(self, att, to_ip(getattr(self, att), unit, new_unit))
+        self.units = "ip"

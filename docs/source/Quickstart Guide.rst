@@ -86,6 +86,16 @@ The curves can now be exported for use in `EnergyPlus`_:
 
     chlr_perf_curves.export(fmt="idf", name=chlr_perf_curves.name)
 
+They can also be exported for use in DOE-2, as `CURVE-FIT` commands. The curves are automatically converted so temperatures are in degrees Fahrenheit:
+
+.. sourcecode:: python
+
+    chlr_perf_curves.export(fmt="inp", name="Quickstart_Chiller")
+
+The names of the curves, for instance `Quickstart_Chiller_eir-f-plr`, are limited to 32 characters in DOE-2. **Copper** issues a warning when they are longer.
+
+Use `units="ip"` to export JSON or CSV files in IP units.
+
 Using **Copper**'s command line interface
 ------------------------------------------
 

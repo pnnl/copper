@@ -215,7 +215,10 @@ copper run input.json
 ### Output Formats
 - **JSON**: Curve coefficients and metadata
 - **CSV**: Tabular curve data
-- **IDF**: EnergyPlus Input Data File format
+- **IDF**: EnergyPlus Input Data File format, SI units only
+- **INP**: DOE-2 `CURVE-FIT` commands, IP units only. Bi-cubic curves (`eir-f-plr` of `lct_lwt` chillers) are not supported. A warning is logged for curve names longer than 32 characters
+
+Curves are in SI units (deg. C). JSON and CSV files can be exported in IP units (`units` in `export()`, `export_units` in `generate_set_of_curves()`). The formats and units allowed are in `EXPORT_UNITS` (`constants.py`)
 
 ## Error Handling
 
