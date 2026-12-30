@@ -4,7 +4,7 @@ curves.py
 The curves module of Copper handles all operations and manipulation related to curves, set of curves, and sets of curves.
 """
 
-import warnings, json, os
+import copy, warnings, json, os
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
@@ -14,6 +14,12 @@ import statsmodels.api as sm
 import statistics
 import itertools
 import logging
+from copper.constants import (
+    CURVE_TERMS,
+    DOE2_CURVE_TYPES,
+    DOE2_MAX_NAME_LENGTH,
+    EXPORT_UNITS,
+)
 from copper.units import *
 
 
@@ -36,6 +42,12 @@ class SetsofCurves:
         :rtype: SetofCurves
 
         """
+        if not self.sets_of_curves:
+            raise ValueError(
+                f"No matching curve sets available for {self.eqp_type} aggregation. "
+                "Check the equipment filters and available library entries."
+            )
+
         # Check that all curves are/have:
         # - the same output variables
         # - of the same type
@@ -79,34 +91,14 @@ class SetsofCurves:
 
         output_values = {}
         # Calculate values of dependent variables using the user-specified ranges
-        for set_of_curves in self.sets_of_curves:
+        for idx, set_of_curves in enumerate(self.sets_of_curves):
             for c in set_of_curves.curves:
                 if not "normalization" in ranges[c.out_var].keys():
                     raise ValueError(
                         "Normalization point not provided, the curve cannot be created."
                     )
 
-                # TODO: move assignement to Curve() class and values ot Chiller() class
-                if c.eqp.model == "lct_lwt":
-                    if c.out_var == "eir-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_lct
-                    if c.out_var == "cap-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_lct
-                    if c.out_var == "eir-f-plr":
-                        c.ref_x = c.ref_lct
-                        c.ref_y = 1.0  # plr = 1.0
-                elif c.eqp.model == "ect_lwt":
-                    if c.out_var == "eir-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_ect
-                    if c.out_var == "cap-f-t":
-                        c.ref_x = c.ref_lwt
-                        c.ref_y = c.ref_ect
-                    if c.out_var == "eir-f-plr":
-                        c.ref_x = 1.0  # plr = 1.0
-                        c.ref_y = 0.0  # no dependent variable
+                c.ref_x, c.ref_y = c.eqp.get_curve_ref_values(c)
 
                 norm = ranges[c.out_var]["normalization"]
                 if isinstance(norm, float):
@@ -125,11 +117,11 @@ class SetsofCurves:
                         )
                     )
                 ]
-                if c.out_var in output_values.keys():
-                    output_values[c.out_var].append(output_value)
-                else:
-                    output_values[c.out_var] = []
-                    output_values[c.out_var].append(output_value)
+                # Curves for different speeds are aggregated separately. Values are associated
+                # with the index of the set of curves they come from
+                output_values.setdefault((c.out_var, str(c.speed)), {})[
+                    idx
+                ] = output_value
 
         # Create new set of curves and assign its attributes based on user defined inputs
         agg_set_of_curves = SetofCurves()
@@ -137,21 +129,14 @@ class SetsofCurves:
             setattr(agg_set_of_curves, att, att_val)
 
         # Determine aggregated values for dependent variables
-        for var, vals in output_values.items():
+        for (var, speed), vals in output_values.items():
             if method == "average":
-                y_s = [list(map(lambda x: sum(x) / len(x), zip(*vals)))]
+                y_s = [list(map(lambda x: sum(x) / len(x), zip(*vals.values())))]
             elif method == "median":
-                y_s = [list(map(lambda x: statistics.median(x), zip(*vals)))]
+                y_s = [list(map(lambda x: statistics.median(x), zip(*vals.values())))]
             elif method == "weighted_average":
                 df, _ = self.nearest_neighbor_sort(target_attr=misc_attr)
-                sorted_vals = list(
-                    map(vals.__getitem__, df.index.values)
-                )  # adding this incase of NaN in dfs
-                y_s = [
-                    list(
-                        map(lambda x: np.dot(df["score"].values, x), zip(*sorted_vals))
-                    )
-                ]
+                y_s = [self.calc_weighted_average(df["score"], vals)]
             elif method == "NN_weighted_average":
                 # first make sure that the user has specified to pick N values
                 try:
@@ -159,12 +144,7 @@ class SetsofCurves:
                 except AssertionError:
                     logging.critical("Need to specify number of nearest neighbors N")
                 df, _ = self.nearest_neighbor_sort(target_attr=misc_attr, N=N)
-                sorted_vals = list(map(vals.__getitem__, df.index.values))
-                y_s = [
-                    list(
-                        map(lambda x: np.dot(df["score"].values, x), zip(*sorted_vals))
-                    )
-                ]
+                y_s = [self.calc_weighted_average(df["score"], vals)]
 
             data = pd.DataFrame(
                 [
@@ -180,6 +160,10 @@ class SetsofCurves:
                 ]
             )
             data.columns = ["X1", "X2", "Y"]
+            # Univariate curves are evaluated several times at the same points, only keep one
+            # value per point. The outputs are not compared because they can be slightly
+            # different (floating-point rounding), which depends on the processor
+            data = data.drop_duplicates(subset=["X1", "X2"])
 
             # Create new curve
             new_curve = Curve(eqp=self.eqp, c_type="")  # curve type is set later on
@@ -187,6 +171,7 @@ class SetsofCurves:
             # Assign curve attributes, assume no min/max
             # TODO: Allow min/max to be passed by user
             new_curve.out_var = var
+            new_curve.speed = speed
             new_curve.units = self.sets_of_curves[0].curves[0].units
             new_curve.x_min = -999
             new_curve.y_min = -999
@@ -206,16 +191,6 @@ class SetsofCurves:
                 ref_x, ref_y = norm
             new_curve.ref_x = ref_x
             new_curve.ref_y = ref_y
-            # TODO: Move following statement to Chiller class
-            if self.eqp_type == "chiller":
-                if agg_set_of_curves.model == "ect_lwt":
-                    self.ref_lwt = ref_y
-                    self.ref_ect = ref_x
-                elif agg_set_of_curves.model == "lct_lwt":
-                    self.ref_lwt = ref_y
-                    self.ref_lct = ref_x
-                else:
-                    raise ValueError("Algorithm not supported.")
 
             # Find curves coefficients
             new_curve.regression(data, list(set(avail_types[new_curve.out_var])))
@@ -225,25 +200,35 @@ class SetsofCurves:
 
             agg_set_of_curves.curves.append(new_curve)
 
-        # Determine reference condenser flow rate
-        # TODO: Move following statement to Chiller class
-        if self.eqp_type == "chiller":
-            self.eqp.set_of_curves = agg_set_of_curves.curves
-            if self.eqp.condenser_type == "water":
-                cond_flow_rate = self.eqp.get_ref_cond_flow_rate()
-                for c in agg_set_of_curves.curves:
-                    c.ref_cond_fluid_flow = cond_flow_rate
-                    c.ref_evap_fluid_flow = 0
+        # Update the reference data specific to the equipment (e.g., condenser flow rate)
+        self.eqp.update_curves_ref_data(agg_set_of_curves.curves)
 
         return agg_set_of_curves
+
+    def calc_weighted_average(self, scores, vals):
+        """Calculate the weighted average of the outputs of curves. Sets of curves without outputs, i.e., without curve for a specific speed, are not considered.
+
+        :param pandas.Series scores: Score of the selected sets of curves, the index should be the index of the sets of curves
+        :param dict vals: Curve outputs for each set of curves, the keys should be the index of the sets of curves
+        :return: Weighted average of the curve outputs
+        :rtype: list
+
+        """
+        scores = scores[[idx in vals for idx in scores.index]]
+        if len(scores) == 0:
+            raise ValueError(
+                "None of the selected sets of curves have a curve for one of the speeds."
+            )
+        weights = scores.values / scores.values.sum()
+        return np.dot(weights, [vals[idx] for idx in scores.index]).tolist()
 
     def nearest_neighbor_sort(self, target_attr=None, vars=[], N=None):
         """This function performs the weighted average and the nearest neighbor approach.
 
-        :param dict target_attr: Target attributes we want to match
+        :param dict target_attr: Target attributes we want to match, efficiencies should be expressed in COP
         :param list vars: The variables we want to use to compute our l2 score. note COP will be added
         :param int N: Indicates the number of nearest neighbors to consider. N=None for weighted_average
-        :param pandas.DataFrame df: Pandas dataframe with selected chiller names and the associated weightings
+        :param pandas.DataFrame df: Pandas DataFrame with selected chiller names and the associated weightings
         :return: Index of set_of_curve that should be the closest fit
         :rtype: int
 
@@ -280,12 +265,19 @@ class SetsofCurves:
             for setofcurve in self.sets_of_curves:
                 data["name"] = [setofcurve.name]
                 for var in vars:
-                    data[var] = [setofcurve.eqp.__dict__[var]]
+                    value = setofcurve.eqp.__dict__[var]
+                    # Target efficiencies are expressed in COP
+                    if var in ["full_eff", "part_eff"] and value:
+                        unit = getattr(setofcurve.eqp, var + "_unit", "")
+                        value = Units(value, unit).conversion("cop")
+                    data[var] = [value]
                 df_list.append(pd.DataFrame(data))
-            df = pd.concat(df_list)
+            # The index of the data frame is the index of the sets of curves, it should be
+            # maintained when data is removed or sorted
+            df = pd.concat(df_list, ignore_index=True)
 
             # check if there is only a single curve.
-            # in that case, we select that curve, even if there ar NaN values
+            # in that case, we select that curve, even if there are NaN values
             if len(df) == 1 and len(df.dropna()) == 0:
                 for var in vars:
                     df[var] = target_attr[var]
@@ -315,12 +307,12 @@ class SetsofCurves:
     ):
         """Normalize curve outputs.
 
-        :param pandas.DataFrame df: Input dataframe containing the variable inputs
+        :param pandas.DataFrame df: Input DataFrame containing the variable inputs
         :param dict target_attr: Reference targets with respect to which l2 score needs to computed
         :param list vars: List of strings for variables we want to normalize
         :param list weights: Weights associated with each variable in vars
         :param int N: Number of nearest neighbors. It should be none unless method is 'NN_weighted_average'
-        :return: Dataframe with added columns with normalized variables, dict with added normalized values of var in vars, index of the best curve
+        :return: DataFrame with added columns with normalized variables, dict with added normalized values of var in vars, index of the best curve
         :rtype: list
 
         """
@@ -353,13 +345,11 @@ class SetsofCurves:
         elif N is not None:
             df["score"] = x
             # first sort and pick top N candidate
-            df = df.reset_index(drop=True)
             df = df.sort_values(by="score", ascending=False)
             df = df.iloc[:N]
             df["score"] = self.softmax(df["score"])
         else:
             df["score"] = self.softmax(x)
-            df = df.reset_index(drop=True)
 
         best_curve_idx = df.index.values[np.argmax(df["score"].values)]
 
@@ -368,7 +358,7 @@ class SetsofCurves:
     def l2_norm(self, df, target_attr, weights, vars=["full_eff", "ref_cap"]):
         """Perform L2 normalization.
 
-        :param pandas.DataFrame df: Dataframe containing the attributes of different equipments for a given equipment type
+        :param pandas.DataFrame df: DataFrame containing the attributes of different equipment for a given equipment type
         :param dict target_attr: Target equipment attribute
         :param list weights: List of weights, must have the same dimensions as vars
         :param list vars: List of string containing variable names to compute the L2 normalization
@@ -392,7 +382,10 @@ class SetsofCurves:
         :rtype: float
 
         """
-        return np.exp(x) / np.sum(np.exp(x), axis=0)
+        # Subtracting the maximum does not change the result but avoids dividing by 0 when all
+        # the distances are large
+        exp_x = np.exp(x - np.max(x))
+        return exp_x / np.sum(exp_x, axis=0)
 
     def check_vars_in_dictionary(self, vars, target_attr):
         """Function to check that the vars specified by the user exists in 'target_attr'.
@@ -416,6 +409,57 @@ class SetofCurves:
         self.name = ""
         self.curves = []
         self.eqp = ""
+
+    def copy_curves(self):
+        """Copy the set of curves. The curves are copied but the equipment that they are associated with is not, which is much faster than a deep copy.
+
+        :return: Copy of the set of curves
+        :rtype: SetofCurves
+
+        """
+        new_set_of_curves = copy.copy(self)
+        new_set_of_curves.curves = [copy.copy(curve) for curve in self.curves]
+        return new_set_of_curves
+
+    def normalize_at_rated_conditions(self, eqp):
+        """Express the curves relative to the performance at the rated conditions of an equipment. All curves are scaled so their output is 1.0 at these conditions, their shape remains the same.
+
+        The reference capacity and efficiency associated with the original curves do not apply to the scaled curves, see `get_rated_modifiers`.
+
+        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
+
+        """
+        for curve in self.curves:
+            ref_output = curve.get_out_reference(eqp)
+            if not ref_output > 0:
+                raise ValueError(
+                    f"The {curve.out_var} curve of {self.name} cannot be normalized, its output at rated conditions is {ref_output}."
+                )
+            out_max = curve.out_max
+            curve.scale(1 / ref_output)
+            if curve.out_var == "eir-f-plr" and out_max == 1.0:
+                # The output cannot be higher than at full load, this also applies to the
+                # scaled curve
+                curve.out_max = out_max
+            curve.ref_x, curve.ref_y = eqp.get_ref_values(curve.out_var)
+
+    def get_rated_modifiers(self, eqp):
+        """Get the capacity and EIR modifiers of the set of curves at the rated conditions of an equipment. The curves for the highest speed are used.
+
+        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
+        :return: Capacity modifier and EIR modifier
+        :rtype: tuple
+
+        """
+        high_speed = max(int(curve.speed) for curve in self.curves)
+        cap_modifier, eir_modifier = 1.0, 1.0
+        for curve in self.curves:
+            if int(curve.speed) == high_speed:
+                if curve.out_var.startswith("cap-"):
+                    cap_modifier *= curve.get_out_reference(eqp)
+                elif curve.out_var.startswith("eir-"):
+                    eir_modifier *= curve.get_out_reference(eqp)
+        return cap_modifier, eir_modifier
 
     def get_data_for_plotting(self, curve, norm):
         """Retrieve equipment specific data for plotting set of curves.
@@ -489,24 +533,106 @@ class SetofCurves:
 
         return True
 
-    def export(self, path="./", fmt="idf", name=""):
-        """Export curves to simulation engine input format.
+    @staticmethod
+    def check_export_units(fmt, units=None):
+        """Check that curves can be exported using a specific format and units.
+
+        :param str fmt: Export format: `csv`, `json`, `idf`, or `inp`
+        :param str units: Units of the independent variables of the curves: `si` or `ip`
+
+        """
+        if fmt not in EXPORT_UNITS:
+            message = f"{fmt} is not a valid export format. Choices are {', '.join(EXPORT_UNITS)}."
+        elif units is not None and units not in EXPORT_UNITS[fmt]:
+            message = f"{units} is not a valid choice of units for the {fmt} format. Choices are: {', '.join(EXPORT_UNITS[fmt])}."
+        else:
+            return
+        logging.error(message)
+        raise ValueError(message)
+
+    def get_doe2_curves(self, name):
+        """Get the DOE-2 input (`CURVE-FIT` commands) of the curves, which should be in IP units.
+
+        :param str name: Name of the set of curves
+        :return: DOE-2 input
+        :rtype: str
+
+        """
+        commands = []
+        long_names = []
+        for curve in self.curves:
+            if curve.type not in DOE2_CURVE_TYPES:
+                message = f"The {curve.out_var} curve cannot be exported to DOE-2, {curve.type} curves are not supported."
+                logging.error(message)
+                raise ValueError(message)
+            curve_name = f"{name}_{curve.out_var}"
+            if str(curve.speed) != "1":
+                curve_name += f"_{curve.speed}"
+            if len(curve_name) > DOE2_MAX_NAME_LENGTH:
+                long_names.append(curve_name)
+            coeffs = [
+                f"{getattr(curve, f'coeff{i + 1}'):.10f}"
+                for i in range(len(CURVE_TERMS[curve.type]))
+            ]
+            # Three coefficients per line
+            coeffs = (",\n" + " " * 24).join(
+                ", ".join(coeffs[i : i + 3]) for i in range(0, len(coeffs), 3)
+            )
+            commands.append(
+                f'"{curve_name}" = CURVE-FIT\n'
+                f"   TYPE             = {DOE2_CURVE_TYPES[curve.type]}\n"
+                "   INPUT-TYPE       = COEFFICIENTS\n"
+                f"   COEF             = ( {coeffs} )\n"
+                "   ..\n"
+            )
+        if len(long_names) > 0:
+            logging.warning(
+                f"The names of DOE-2 curves are limited to {DOE2_MAX_NAME_LENGTH} characters, use a shorter export name. Names that are too long: {', '.join(long_names)}."
+            )
+        return "\n".join(commands)
+
+    def export(self, path="./", fmt="idf", name="", units=None):
+        """Export curves to simulation engine input format. The curves of the set are not modified.
 
         :param str path: Path and file name, do not include the extension,
                          it will be added based on the simulation engine
                          of the SetofCurves object.
-        :param str fmt: Input format type. Currently supported: csv, json, idf.
+        :param str fmt: Input format type. Currently supported: csv, json, idf (EnergyPlus), inp (DOE-2).
         :param str name: Name of the set of curves.
+        :param str units: Units of the independent variables of the curves: `si` (deg. C) or `ip` (deg. F).
+                          By default, `ip` for DOE-2, and the current units of the curves for other formats.
         :return: Success
         :rtype: bool
 
         """
+        self.check_export_units(fmt, units)
+        if fmt == "inp":
+            units = "ip"
+        if units == "ip":
+            set_of_curves = self.copy_curves()
+            for curve in set_of_curves.curves:
+                curve.convert_coefficients_to_ip()
+            curves = set_of_curves.curves
+        else:
+            curves = self.curves
+            if units == "si" and any(curve.units != "si" for curve in curves):
+                message = "Curves in IP units cannot be exported in SI units."
+                logging.error(message)
+                raise ValueError(message)
+
+        if fmt == "inp":
+            doe2_name = name or self.name.replace("/", "_").replace(" ", "_")
+            doe2_curves = set_of_curves.get_doe2_curves(doe2_name)
+            with open(os.path.join(path, f"{doe2_name}.inp"), "w") as f:
+                f.write(doe2_curves)
+            return True
+
         if fmt == "json":
             curve_export = {}
             curve_export[name] = []
         else:
             curve_export = ""
-        for curve in self.curves:
+        for curve in curves:
             curve_type = curve.type
             if name != "":
                 curve_name = name
@@ -568,8 +694,7 @@ class SetofCurves:
                 filen.write(curve_export)
                 curve_export = ""
             elif fmt == "json":
-                c = curve.__dict__
-                c.pop("eqp")
+                c = {att: val for att, val in vars(curve).items() if att != "eqp"}
                 curve_export[name].append(c)
         if fmt == "json":
             with open(os.path.join(path, f"{name}.json"), "w", encoding="utf-8") as f:
@@ -605,7 +730,7 @@ class SetofCurves:
 
 class Curve:
     def __init__(self, eqp, c_type):
-        # General charactersitics
+        # General characteristics
         self.eqp = eqp
         self.out_var = ""
         self.type = c_type
@@ -650,25 +775,8 @@ class Curve:
             self.coeff2 = 0
         self.speed = "1"
 
-        # Equipment specific charactertics
-        # TODO: move under a function in the Chiller class
-        if self.eqp.type == "chiller":
-            self.ref_evap_fluid_flow = 0
-            self.ref_cond_fluid_flow = 0
-            if self.eqp.part_eff_ref_std == "ahri_550/590":
-                self.ref_lwt = (44.0 - 32.0) * 5 / 9
-                if self.eqp.condenser_type == "water":
-                    self.ref_ect = (85.0 - 32.0) * 5 / 9
-                    self.ref_lct = (94.3 - 32.0) * 5 / 9
-                else:
-                    self.ref_ect = (95.0 - 32.0) * 5 / 9
-            elif self.eqp.part_eff_ref_std == "ahri_551/591":
-                self.ref_lwt = 7.0
-                if self.eqp.condenser_type == "water":
-                    self.ref_ect = 30.0
-                    self.ref_lct = 35
-                else:
-                    self.ref_ect = 35.0
+        # Equipment specific characteristics
+        self.eqp.set_curve_ref_attributes(self)
 
     def evaluate(self, x, y):
         """Return the output of a curve.
@@ -732,6 +840,21 @@ class Curve:
             out = self.coeff1 + self.coeff2 * x
         return min(max(out, self.out_min), self.out_max)
 
+    def scale(self, factor):
+        """Multiply the output of the curve, including its limits, by a factor.
+
+        :param float factor: Scaling factor
+
+        """
+        for i in range(1, self.nb_coeffs() + 1):
+            name = f"coeff{i}"
+            setattr(self, name, getattr(self, name) * factor)
+        for name in ["out_min", "out_max"]:
+            limit = getattr(self, name)
+            # +/-999 are used when there is no limit
+            if limit is not None and abs(limit) != 999:
+                setattr(self, name, limit * factor)
+
     def nb_coeffs(self):
         """Find number of curve coefficients.
 
@@ -772,7 +895,7 @@ class Curve:
     def regression(self, data, curve_types):
         """Find curve coefficient by running a multivariate linear regression.
 
-        :param pandas.DataFrame data: Dataframe object with the following columns: 'X1', 'X1^2', 'X2', 'X2^2', 'X1*X2', 'Y'
+        :param pandas.DataFrame data: DataFrame object with the following columns: 'X1', 'X1^2', 'X2', 'X2^2', 'X1*X2', 'Y'
         :param list curve_types: List of Copper curve types
 
         """
@@ -941,7 +1064,7 @@ class Curve:
     def normalized(self, data, x_norm, y_norm):
         """Normalize curve around the reference data points.
 
-        :param pandas.DataFrame data: Dataframe object with the following columns: 'X1', 'X1^2', 'X2', 'X2^2', 'X1*X2', 'Y'
+        :param pandas.DataFrame data: DataFrame object with the following columns: 'X1', 'X1^2', 'X2', 'X2^2', 'X1*X2', 'Y'
         :param float x_norm: First independent variable normalization points
         :param float y_norm: Second independent variable normalization points
 
@@ -955,25 +1078,58 @@ class Curve:
         self.regression(data, [self.type])
 
     def convert_coefficients_to_ip(self):
-        """Convert curve coefficient to imperial units"""
-        if self.units == "si":
-            data_pts = []
-            if "f-t" in self.out_var and "bi" in self.type:
-                for x in np.linspace(self.x_min, self.x_max, 5):
-                    for y in np.linspace(self.y_min, self.y_max, 5):
-                        x_ip = Units(x, "degC")
-                        y_ip = Units(y, "degC")
-                        data_pt = [
-                            x_ip.conversion("degF"),
-                            y_ip.conversion("degF"),
-                            self.evaluate(x, y),
-                        ]
-                        data_pts.append(data_pt)
-            if len(data_pts) > 0:
-                data = pd.DataFrame(data_pts, columns=["X1", "X2", "Y"])
-                self.regression(data, self.type)
-                self.x_min = Units(self.x_min, "degC").conversion("degF")
-                self.x_max = Units(self.x_max, "degC").conversion("degF")
-                self.y_min = Units(self.y_min, "degC").conversion("degF")
-                self.y_max = Units(self.y_max, "degC").conversion("degF")
-                self.units = "ip"
+        """Convert the curve to imperial units: the coefficients, limits, and reference values are converted so the output of the curve remains the same when temperatures are in deg. F. Independent variables which are not temperatures (e.g., part load ratio) do not change."""
+        if self.units != "si":
+            return
+
+        def to_ip(value, unit, new_unit):
+            # Missing values, and values used when there are no limits, are not converted
+            if value is None or abs(value) == 999:
+                return value
+            return Units(value, unit).conversion(new_unit)
+
+        # Both variables are temperatures for curves as a function of temperature. The first
+        # variable of part load curves with two variables is the leaving condenser temperature
+        terms = CURVE_TERMS[self.type]
+        has_two_vars = any(y_exp > 0 for _, y_exp in terms)
+        y_is_temp = has_two_vars and "-f-t" in self.out_var
+        x_is_temp = "-f-t" in self.out_var or (
+            has_two_vars and "-f-plr" in self.out_var
+        )
+
+        # Substitute the temperatures in deg. C by their expression in deg. F, a + b * T
+        a = Units(0.0, "degF").conversion("degC")
+        b = Units(1.0, "degF").conversion("degC") - a
+        coeffs = dict.fromkeys(terms, 0.0)
+        for i, (x_exp, y_exp) in enumerate(terms):
+            x_poly = np.polynomial.polynomial.polypow(
+                [a, b] if x_is_temp else [0.0, 1.0], x_exp
+            )
+            y_poly = np.polynomial.polynomial.polypow(
+                [a, b] if y_is_temp else [0.0, 1.0], y_exp
+            )
+            for new_x_exp, x_coeff in enumerate(x_poly):
+                for new_y_exp, y_coeff in enumerate(y_poly):
+                    factor = float(x_coeff * y_coeff)
+                    if factor != 0:
+                        coeffs[(new_x_exp, new_y_exp)] += (
+                            getattr(self, f"coeff{i + 1}") * factor
+                        )
+        for i, term in enumerate(terms):
+            setattr(self, f"coeff{i + 1}", coeffs[term])
+
+        # Convert limits and reference values
+        for var, is_temp in [("x", x_is_temp), ("y", y_is_temp)]:
+            if is_temp:
+                for att in [f"{var}_min", f"{var}_max", f"ref_{var}"]:
+                    setattr(self, att, to_ip(getattr(self, att), "degC", "degF"))
+        for att, unit, new_unit in [
+            ("ref_lwt", "degC", "degF"),
+            ("ref_ect", "degC", "degF"),
+            ("ref_lct", "degC", "degF"),
+            ("ref_evap_fluid_flow", "m3/s", "gpm"),
+            ("ref_cond_fluid_flow", "m3/s", "gpm"),
+        ]:
+            if hasattr(self, att):
+                setattr(self, att, to_ip(getattr(self, att), unit, new_unit))
+        self.units = "ip"

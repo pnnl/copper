@@ -19,6 +19,7 @@ class Units:
 
         """
         ton_to_kbtu = 12
+        m3s_to_gpm = 15850.323
         kbtu_to_kw = 3.412141633
         # Efficiencies
         if new_unit == "kW/ton":
@@ -96,7 +97,7 @@ class Units:
             if self.unit == "W":
                 return self.value
             if self.unit == "kbtu/h":
-                return self.value / (kbtu_to_kw * 1000)
+                return self.value / kbtu_to_kw * 1000
             if self.unit == "btu/h":
                 return self.value / kbtu_to_kw
         elif new_unit == "kbtu/h":
@@ -105,7 +106,7 @@ class Units:
             if self.unit == "kW":
                 return self.value * kbtu_to_kw
             if self.unit == "W":
-                return self.value * kbtu_to_kw * 1000
+                return self.value * kbtu_to_kw / 1000
             if self.unit == "kbtu/h":
                 return self.value
             if self.unit == "btu/h":
@@ -118,7 +119,7 @@ class Units:
             if self.unit == "W":
                 return self.value * kbtu_to_kw
             if self.unit == "kbtu/h":
-                return self.value
+                return self.value * 1000
             if self.unit == "btu/h":
                 return self.value
         # Temperatures
@@ -128,3 +129,7 @@ class Units:
         elif new_unit == "degF":
             if self.unit == "degC":
                 return (self.value * 9 / 5) + 32
+        # Flow rates
+        elif new_unit == "gpm":
+            if self.unit == "m3/s":
+                return self.value * m3s_to_gpm

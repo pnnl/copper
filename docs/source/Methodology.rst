@@ -17,6 +17,14 @@ Aggregation
     3. OLS regression is performed using the aggregated outputs
     4. Curve is normalized at rated/reference conditions
 
+Best match
+-----------
+Instead of aggregating curves, **Copper** can use the set of curves of the library equipment that best matches the user-specified equipment (`best_match`):
+
+    1. The capacity and full load efficiency of each potential match are calculated at the rated conditions of the user-specified equipment, using the original curves. The reference values in the library can be defined at other conditions
+    2. The equipment with the closest capacity and full load efficiency is selected
+    3. All its curves are scaled to 1.0 at rated conditions. The shape of the curves, which describes the performance at other conditions relative to the rated conditions, does not change
+
 Curve generation
 -----------------
-A genetic algorithm is used to obtain a set of curves that matches the user-specified efficiencies. An initial population is generated based on the seed set of curves. The fitness of each individual from the population is evaluated in terms of how close the set of curves (along with the other equipment characteristics) is to the targeted full and part load efficiencies. New populations are generated using the sets of curves with the best fitness. The process is repeated until a satisfactory set of curves is found.
+A genetic algorithm is used to obtain a set of curves that matches the user-specified efficiencies. An initial population is generated based on the seed set of curves. The fitness of each individual from the population is evaluated in terms of how close the set of curves (along with the other equipment characteristics) is to the targeted full and part load efficiencies. Sets of curves that are very different from the seed set of curves, or that include zero or negative values, are penalized. New populations are generated using the sets of curves with the best fitness, and the best set of curves is always kept. The process is repeated until a satisfactory set of curves is found.

@@ -10,6 +10,7 @@ from copper.units import *
 from copper.curves import *
 from copper.library import *
 from copper.equipment import *
+from copper.exceptions import InsufficientCapacityError
 import logging, json
 
 location = os.path.dirname(os.path.realpath(__file__))
@@ -18,9 +19,30 @@ equipment_references = json.load(
     open(os.path.join(location, "data", "equipment_references.json"), "r")
 )
 log_fan = False
+log_fan_curve_assumption = False
 
 
 class UnitaryDirectExpansion(Equipment):
+    ref_cap_var = "ref_net_cap"
+
+    # Capacity curves have an impact on the ratings of unitary DX equipment, modifying
+    # them by default leads to unrealistic capacities
+    default_vars = ["eir-f-t"]
+
+    lib_ignored_fields = [
+        "degradation_coefficient",
+        "indoor_fan_speeds_mapping",
+        "indoor_fan_speeds",
+        "indoor_fan_curve_coef",
+        "indoor_fan_curve",
+        "indoor_fan_power_unit",
+        "control_power_unit",
+        "minimum_fan_power_fraction",
+    ]
+
+    # TODO: set to be recalculated like chillers
+    recalculate_lib_part_eff = False
+
     def __init__(
         self,
         full_eff,
@@ -33,7 +55,7 @@ class UnitaryDirectExpansion(Equipment):
         ref_gross_cap=None,
         ref_net_cap=None,
         part_eff_unit="",
-        set_of_curves=[],
+        set_of_curves=None,
         part_eff_ref_std="ahri_340/360",
         part_eff_ref_std_alt=None,
         model="simplified_bf",
@@ -65,6 +87,7 @@ class UnitaryDirectExpansion(Equipment):
         compressor_stages=[],
         control_power={},
         control_power_unit="kW",
+        minimum_fan_power_fraction=0.1,
     ):
         global log_fan
         self.type = "UnitaryDirectExpansion"
@@ -73,6 +96,12 @@ class UnitaryDirectExpansion(Equipment):
         if model != "simplified_bf":
             logging.error("Model must be 'simplified_bf'")
             raise ValueError("Model must be 'simplified_bf'")
+        if indoor_fan_power is not None:
+            # All calculations are done in kW
+            indoor_fan_power = Units(
+                value=indoor_fan_power, unit=indoor_fan_power_unit
+            ).conversion(new_unit="kW")
+        indoor_fan_power_unit = "kW"
         if ref_gross_cap == None:
             if ref_net_cap == None:
                 logging.error("Input must be one and only one capacity input")
@@ -80,8 +109,6 @@ class UnitaryDirectExpansion(Equipment):
             else:
                 if indoor_fan_power == None:
                     # This is 400 cfm/ton and 0.365 W/cfm. Equation 11.1 from AHRI 210/240 (2024).
-                    indoor_fan_power_unit = "kW"
-                    indoor_fan_power_unit = "kW"
                     indoor_fan_power = Units(
                         value=Units(value=ref_net_cap, unit=ref_cap_unit).conversion(
                             new_unit="ton"
@@ -92,20 +119,15 @@ class UnitaryDirectExpansion(Equipment):
                     ).conversion(new_unit=indoor_fan_power_unit)
                     if not log_fan:
                         logging.info(
-                            f"Default fan power is based on 400 cfm/ton and 0.365 kW/cfm"
-                        )
-                        logging.info(
-                            f"Default fan power is based on 400 cfm/ton and 0.365 kW/cfm"
+                            f"Default fan power is based on 400 cfm/ton and 0.365 W/cfm"
                         )
                         log_fan = True
                 ref_gross_cap = Units(
                     value=Units(value=ref_net_cap, unit=ref_cap_unit).conversion(
                         new_unit=indoor_fan_power_unit
                     )
-                    + Units(
-                        value=indoor_fan_power, unit=indoor_fan_power_unit
-                    ).conversion(new_unit="kW"),
-                    unit="kW",
+                    + indoor_fan_power,
+                    unit=indoor_fan_power_unit,
                 ).conversion(ref_cap_unit)
         else:
             if ref_net_cap != None:
@@ -113,7 +135,6 @@ class UnitaryDirectExpansion(Equipment):
                 raise ValueError("Input must be one and only one capacity input")
             if indoor_fan_power == None:
                 # This is 400 cfm/ton and 0.365 W/cfm. Equation 11.1 from AHRI 210/240 (2024).
-                indoor_fan_power_unit = "kW"
                 indoor_fan_power = Units(
                     value=(
                         400
@@ -163,7 +184,9 @@ class UnitaryDirectExpansion(Equipment):
         self.part_eff_alt = 0
         self.part_eff_alt_unit = part_eff_unit
         self.compressor_type = compressor_type
-        self.set_of_curves = set_of_curves
+        # A list default would be shared by every instance, and
+        # add_cycling_degradation_curve mutates this list in place.
+        self.set_of_curves = [] if set_of_curves is None else set_of_curves
         self.part_eff_ref_std = part_eff_ref_std
         self.model = model
         self.sim_engine = sim_engine
@@ -176,6 +199,7 @@ class UnitaryDirectExpansion(Equipment):
         self.indoor_fan_curve_coef = indoor_fan_curve_coef
         self.indoor_fan_power_unit = indoor_fan_power_unit
         self.indoor_fan_curve = indoor_fan_curve
+        self.minimum_fan_power_fraction = minimum_fan_power_fraction
 
         compressor_stages = sorted(compressor_stages)
         if len(compressor_stages) == 0:
@@ -187,12 +211,10 @@ class UnitaryDirectExpansion(Equipment):
         self.stages = str(len(self.compressor_stages))
 
         # Convert control power to kW
-        if len(control_power) > 0:
-            for stage, power in control_power.items():
-                control_power[stage] = Units(
-                    value=power, unit=control_power_unit
-                ).conversion(new_unit="kW")
-        self.control_power = control_power
+        self.control_power = {
+            stage: Units(value=power, unit=control_power_unit).conversion(new_unit="kW")
+            for stage, power in control_power.items()
+        }
 
         # Define rated temperatures
         # air entering drybulb, air entering wetbulb, entering condenser temperature, leaving condenser temperature
@@ -243,10 +265,10 @@ class UnitaryDirectExpansion(Equipment):
         """Determine and assign a part load fraction as a function of part load ratio curve to a unitary DX equipment.
 
         :param str overwrite: Flag to overwrite the existing degradation curve. Default is False
-        :param bool overwrite: Overwrite exisiting plf-f-plr curves
+        :param bool overwrite: Overwrite existing plf-f-plr curves
         :param bool return_curve: Return the curves
         """
-        # Remove exisiting curve if it exists
+        # Remove existing curve if it exists
         if overwrite:
             for curve in self.set_of_curves:
                 if curve.out_var == "plf-f-plr":
@@ -272,13 +294,18 @@ class UnitaryDirectExpansion(Equipment):
                     self.set_of_curves.append(plf_f_plr)
 
     def calc_fan_power(
-        self, compressor_stage, provide_flow_fraction=False, flow_fraction=1
+        self,
+        compressor_stage,
+        provide_flow_fraction=False,
+        flow_fraction=0,
+        load_fraction=0,
     ):
         """Calculate unitary DX equipment fan power.
 
         :param float compressor_stage: Compressor stage associated with a specific fan speed
         :param bool provide_flow_fraction: Flag that indicates if the flow fraction should be returned
         :param float flow_fraction: Default flow fraction
+        :param float load_fraction: Load fraction used to calculate the fan power when using a fan curve, default is 0
         :return: Unitary DX Equipment fan power in Watts, (and flow fraction)
         :rtype: float
 
@@ -288,7 +315,7 @@ class UnitaryDirectExpansion(Equipment):
         if (
             compressor_stage == len(self.compressor_stages)
             or self.indoor_fan_speeds == 1
-        ):
+        ) and not self.indoor_fan_curve:
             flow_fraction = 1.0
             if provide_flow_fraction:
                 return self.indoor_fan_power, flow_fraction
@@ -319,7 +346,7 @@ class UnitaryDirectExpansion(Equipment):
                             * fan_power_fractions[
                                 compressor_stages.index(compressor_stage)
                             ],
-                            fan_power_fractions[
+                            fan_flow_fractions[
                                 compressor_stages.index(compressor_stage)
                             ],
                         )
@@ -355,20 +382,30 @@ class UnitaryDirectExpansion(Equipment):
                                     a * compressor_stage + b
                                 )
             else:  # using curve
-                default_min_fan_power = (
-                    self.indoor_fan_power * 0.25
-                )  # default min fan power
+                min_fan_power = self.indoor_fan_power * self.minimum_fan_power_fraction
+                # If flow fraction is not provided, assume it follows the load fraction. This assumption is based on the fact that in many cases,
+                # the fan flow rate is modulated to meet the load (e.g., using a VFD), but this might not be the case for all systems. If this
+                # assumption does not match the user's expectation, they can use a multispeed fan specification instead, see `indoor_fan_speeds`
+                # and `indoor_fan_speeds_mapping`.
+                if flow_fraction == 0:
+                    global log_fan_curve_assumption
+                    if not log_fan_curve_assumption:
+                        logging.info(
+                            "Assume that the fan flow fraction used to calculate the fan power using the fan curve follows the load fraction. If this assumption does not match your expectation, consider using a multispeed fan specification instead see `indoor_fan_speeds` and `indoor_fan_speeds_mapping`. "
+                        )
+                        log_fan_curve_assumption = True
+                    flow_fraction = load_fraction
                 power_factor = self.default_fan_curve.evaluate(x=flow_fraction, y=0)
-                if self.indoor_fan_power * power_factor > default_min_fan_power:
+                if self.indoor_fan_power * power_factor > min_fan_power:
                     if provide_flow_fraction:
-                        return self.indoor_fan_power * power_factor, 1.0
+                        return self.indoor_fan_power * power_factor, flow_fraction
                     else:
                         return self.indoor_fan_power * power_factor
                 else:
                     if provide_flow_fraction:
-                        return default_min_fan_power, 1.0
+                        return min_fan_power, flow_fraction
                     else:
-                        return default_min_fan_power
+                        return min_fan_power
 
     def calc_rated_eff(
         self,
@@ -382,7 +419,7 @@ class UnitaryDirectExpansion(Equipment):
 
         :param str eff_type: Unitary DX equipment efficiency type, currently supported `full` (full load rating)
                             and `part` (part load rating)
-        :param str unit: Efficiency unit
+        :param str unit: Unit of the returned efficiency: `cop`, `eer`, `eir`, or `kW/ton`; the full load efficiency unit is used if it is not specified (empty string)
         :param bool output_report: Indicate output report generation
         :param bool alt: Indicate the DX system alternate standard rating should be used
         :param bool apply_modifiers_at_full_load: Indicate if capacity and EIR modifiers at rated conditions will be applied at 100% load, False assumes that the performance curves are normalized at the rating conditions
@@ -414,7 +451,6 @@ class UnitaryDirectExpansion(Equipment):
 
         # Calculate capacity and efficiency degradation as a function of flow fraction
         tot_cap_flow_mod_fac = curves[high_stage_id_str]["cap-f-ff"].evaluate(1, 1)
-        eir_flow_mod_fac = curves[high_stage_id_str]["eir-f-ff"].evaluate(1, 1)
 
         # Get rated conditions
         eqp_type = self.type.lower()
@@ -428,13 +464,10 @@ class UnitaryDirectExpansion(Equipment):
         tot_cap_temp_mod_fac = curves[high_stage_id_str]["cap-f-t"].evaluate(
             eawbt, oabdt
         )
-        eir_temp_mod_fac = curves[high_stage_id_str]["eir-f-t"].evaluate(eawbt, oabdt)
         if apply_modifiers_at_full_load:
             cap_modifiers = tot_cap_temp_mod_fac * tot_cap_flow_mod_fac
-            eir_modifiers = eir_temp_mod_fac * eir_flow_mod_fac
         else:
             cap_modifiers = 1
-            eir_modifiers = 1
 
         # Calculate NET rated capacity
         net_cooling_cap_rated = (
@@ -453,8 +486,11 @@ class UnitaryDirectExpansion(Equipment):
             gross_power = (
                 net_power - self.indoor_fan_power - control_power
             )  # gross_power = compressor power + condenser power (outdoor fan)
-            gross_cop = self.ref_gross_cap / gross_power
-            gross_eir = eir_modifiers / gross_cop
+            # The capacity modifiers are applied to the gross capacity because the gross power
+            # is determined using the modified capacity. They are applied again to the capacity,
+            # along with the EIR modifiers, when calculating the intermediate EERs
+            gross_cop = self.ref_gross_cap * cap_modifiers / gross_power
+            gross_eir = 1 / gross_cop
             if output_report:
                 logging.info(
                     f"Net cooling capacity at rated conditions: {net_cooling_cap_rated} W"
@@ -480,7 +516,7 @@ class UnitaryDirectExpansion(Equipment):
 
             # Determine intermediate efficiency calculation approach
             # - full_load: the unit has to run without having to cycle in order to meet the load
-            # - degradation: the unit cycles to meet the load, the calculation is done using AHRI's coeffient of degradation, see Section 6.2.3.2 in AHRI 340/360 (2022)
+            # - degradation: the unit cycles to meet the load, the calculation is done using AHRI's coefficient of degradation, see Section 6.2.3.2 in AHRI 340/360 (2022)
             # - interpolation: the unit will cycle in between speeds to meet the load, the calculation is done using AHRI's, see Section 6.2.3.1 in AHRI 340/360 (2022)
             if load_fraction < 1:
                 if len(self.compressor_stages) == 0:
@@ -551,10 +587,16 @@ class UnitaryDirectExpansion(Equipment):
             # Update IEER
             ieer += weighting_factor[id] * intermediate_eer
 
-        # Convert efficiency to original unit unless specified
+        # Convert efficiency to the requested unit
+        if unit == "ieer":
+            # IEER is a metric, its values are expressed in EER
+            unit = "eer"
+        elif unit not in ["cop", "eer", "eir", "kW/ton"]:
+            # Unit not specified (e.g., no `part_eff_unit`), use the full load efficiency unit
+            unit = self.full_eff_unit
         if unit != "cop":
             ieer = Units(value=ieer, unit="cop")
-            ieer = ieer.conversion(new_unit=self.full_eff_unit)
+            ieer = ieer.conversion(new_unit=unit)
 
         return ieer
 
@@ -589,16 +631,17 @@ class UnitaryDirectExpansion(Equipment):
         """Calculate intermediate EER (as part of the IEER calculation) by interpolation as per AHRI, see Section 6.2.3.1 in AHRI 340/360 (2022).
 
         :param float net_cooling_cap_rated: Net rated cooling capacity
-        :parm dict curves: Performance curves associated with the unit
-        :parm float load: Load corresponding to the load fraction for the IEER calculation
-        :parm float load_fraction: Load fraction used for the IEER calculation: 1, 0.75, 0.5, or 0.25
-        :parm float gross_eir: The unit's gross (only compressor and condenser section power) energy recovery ratio (1/COP)
-        :parm bool report: Flag that indicates if intermediate calculated variables should be logged
-        :parm bool apply_modifiers_at_full_load: Flag that defines if the capacity and EIR modifiers should be applied when the unit's performance is calculated for a load_fraction = 1
+        :param dict curves: Performance curves associated with the unit
+        :param float load: Load corresponding to the load fraction for the IEER calculation
+        :param float load_fraction: Load fraction used for the IEER calculation: 1, 0.75, 0.5, or 0.25
+        :param float gross_eir: The unit's gross (only compressor and condenser section power) energy recovery ratio (1/COP)
+        :param bool report: Flag that indicates if intermediate calculated variables should be logged
+        :param bool apply_modifiers_at_full_load: Flag that defines if the capacity and EIR modifiers should be applied when the unit's performance is calculated for a load_fraction = 1
         :return: Energy Efficiency Ration (EER)
         :rtype: float
 
         """
+        stage_id_low = None
         for stage_id, capacity_ratio in enumerate(self.compressor_stages):
             # Get the rating temperatures
             _, eawbt, _, _ = self.get_rated_temperatures()
@@ -635,14 +678,12 @@ class UnitaryDirectExpansion(Equipment):
                     stage_id_low = current_stage
                     stage_id_high = next_stage
                     break
-                else:
-                    if next_stage == len(self.compressor_stages):
-                        logging.error(
-                            f"The load {load} is either greater than then capacity at stage {current_stage} ({stage_capacity} kW) or larger than the capacity at stage {next_stage} ({next_stage_capacity} kW)."
-                        )
-                        raise ValueError("Interpolation cannot be performed")
-                    else:
-                        next
+
+        if stage_id_low is None:
+            raise InsufficientCapacityError(
+                f"Interpolation cannot be performed: no pair of compressor stages can meet the load ({load} kW) at a {load_fraction} load fraction, the capacity at the highest stage is {stage_capacity} kW."
+            )
+
         # Perform interpolation
         eer_low, _, actual_load_low = self.calculate_intermediate_eer(
             curves,
@@ -684,15 +725,15 @@ class UnitaryDirectExpansion(Equipment):
         apply_modifiers_at_full_load,
         degradation=True,
     ):
-        """Calculate intermediate EER (as part of the IEER calculation) using the degredation approach as per Section 6.2.3.2 in AHRI 340/360 (2022).
+        """Calculate intermediate EER (as part of the IEER calculation) using the degradation approach as per Section 6.2.3.2 in AHRI 340/360 (2022).
 
-        :parm dict curves: Performance curves associated with the unit
-        :parm float load_fraction: Load fraction used for the IEER calculation: 1, 0.75, 0.5, or 0.25
-        :parm int stage: Current stage
-        :parm float gross_eir: The unit's gross (only compressor and condenser section power) energy recovery ratio (1/COP)
-        :parm bool report: Flag that indicates if intermediate calculated variables should be logged
-        :parm bool apply_modifiers_at_full_load: Flag that defines if the capacity and EIR modifiers should be applied when the unit's performance is calculated for a load_fraction = 1
-        :parm bool degradation: Flag that indicates whether or not the degradation coefficient should be applied
+        :param dict curves: Performance curves associated with the unit
+        :param float load_fraction: Load fraction used for the IEER calculation: 1, 0.75, 0.5, or 0.25
+        :param int stage: Current stage
+        :param float gross_eir: The unit's gross (only compressor and condenser section power) energy recovery ratio (1/COP)
+        :param bool report: Flag that indicates if intermediate calculated variables should be logged
+        :param bool apply_modifiers_at_full_load: Flag that defines if the capacity and EIR modifiers should be applied when the unit's performance is calculated for a load_fraction = 1
+        :param bool degradation: Flag that indicates whether or not the degradation coefficient should be applied
         :return: Energy Efficiency Ration (EER), Load factor (LF), Actual load
         :rtype: list
 
@@ -709,14 +750,16 @@ class UnitaryDirectExpansion(Equipment):
         tot_cap_temp_mod_fac = curves[current_stage]["cap-f-t"].evaluate(eawbt, oabdt)
         tot_cap_flow_mod_fac = curves[current_stage]["cap-f-ff"].evaluate(1.0, 1.0)
         indoor_fan_power, flow_fraction = self.calc_fan_power(
-            current_stage, True, report
+            current_stage, True, report, load_fraction=load_fraction
         )
 
         # Second pass: assume performance impact of airflow now that the airflow fraction is known
         tot_cap_flow_mod_fac = curves[current_stage]["cap-f-ff"].evaluate(
             flow_fraction, 1.0
         )
-        indoor_fan_power, flow_fraction = self.calc_fan_power(current_stage, True)
+        indoor_fan_power, flow_fraction = self.calc_fan_power(
+            current_stage, True, load_fraction=load_fraction
+        )
 
         # Determine the net cooling capacity for this stage at the rating condition corresponding to the IEER load fraction
         if not apply_modifiers_at_full_load and load_fraction == 1:
@@ -739,7 +782,7 @@ class UnitaryDirectExpansion(Equipment):
         else:
             load_factor = 1.0
 
-        # Calculate efficency at rating conditions
+        # Calculate efficiency at rating conditions
         eir_temp_mod_fac = curves[current_stage]["eir-f-t"].evaluate(eawbt, oabdt)
         eir_flow_mod_fac = curves[current_stage]["eir-f-ff"].evaluate(
             flow_fraction, 1.0
@@ -848,7 +891,7 @@ class UnitaryDirectExpansion(Equipment):
         Root Mean Square Error = 0.455
         Model was internally validated using 10-fold cross validation approach and externally validated using the USDOE database.
 
-        :parm float ieer: Integrated energy efficiency ratio (IEER)
+        :param float ieer: Integrated energy efficiency ratio (IEER)
         :return: Energy efficiency ratio (EER)
         :rtype: float
 
@@ -895,9 +938,10 @@ class UnitaryDirectExpansion(Equipment):
             int(self.stages) > 1 and copy_all_stages
         ):  # Add curves to other stages after aggregation
             for ct in ["cap-f-t", "cap-f-ff", "eir-f-t", "eir-f-ff", "plf-f-plr"]:
-                for s in curves.keys():
-                    if ct not in curves[s].keys() and ct in curves["1"]:
-                        curves[s][ct] = curves["1"][ct]
+                for s in range(2, int(self.stages) + 1):
+                    # Use the curve for the closest lower stage
+                    if ct not in curves[f"{s}"] and ct in curves[f"{s - 1}"]:
+                        curves[f"{s}"][ct] = curves[f"{s - 1}"][ct]
 
         return curves
 
@@ -957,6 +1001,20 @@ class UnitaryDirectExpansion(Equipment):
             ("model", self.model),
         ]
 
+        # Use the equipment with the highest number of speeds that does not exceed the number
+        # of stages of the unit
+        nb_speeds = {
+            int(props["nb_speeds"]) for props in lib.find_equipment(filters).values()
+        }
+        if len(nb_speeds) > 0:
+            applicable = [speeds for speeds in nb_speeds if speeds <= int(self.stages)]
+            if len(applicable) == 0:
+                logging.warning(
+                    f"All potential matches in the library have more speeds than the unit ({self.stages})."
+                )
+                applicable = [min(nb_speeds)]
+            filters.append(("nb_speeds", str(max(applicable))))
+
         return lib, filters
 
     def get_ranges(self):
@@ -999,8 +1057,13 @@ class UnitaryDirectExpansion(Equipment):
 
         full_eff = Units(self.full_eff, self.full_eff_unit)
         full_eff_cop = full_eff.conversion("cop")
-        part_eff = Units(self.part_eff, self.part_eff_unit)
-        part_eff_cop = part_eff.conversion("cop")
+        # Unit not specified, `part_eff` is assumed to be in the full load efficiency unit
+        part_eff_unit = self.part_eff_unit or self.full_eff_unit
+        if part_eff_unit == "ieer":
+            part_eff_unit = "eer"
+        part_eff_cop = self.part_eff
+        if self.part_eff:
+            part_eff_cop = Units(self.part_eff, part_eff_unit).conversion("cop")
 
         self.misc_attr = {
             "model": self.model,

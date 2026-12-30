@@ -305,3 +305,96 @@ class TestChiller(TestCase):
             )[0].eqp.__dict__["part_eff_ref_std"]
             == "ahri_550/590"
         )
+
+    def test_curve_reference_attributes(self):
+        """The reference attributes of new curves should be the ones of the chiller."""
+        for std in ["ahri_550/590", "ahri_551/591"]:
+            for condenser_type in ["water", "air"]:
+                with self.subTest(std=std, condenser_type=condenser_type):
+                    chlr = cp.Chiller(
+                        ref_cap=300,
+                        ref_cap_unit="ton",
+                        full_eff=1.2,
+                        full_eff_unit="kW/ton",
+                        compressor_type="screw",
+                        condenser_type=condenser_type,
+                        compressor_speed="constant",
+                        part_eff_ref_std=std,
+                    )
+                    curve = cp.Curve(eqp=chlr, c_type="bi_quad")
+                    self.assertEqual(curve.ref_lwt, chlr.ref_lwt)
+                    self.assertEqual(curve.ref_ect, chlr.ref_ect)
+                    self.assertEqual(curve.ref_cond_fluid_flow, 0)
+                    if condenser_type == "water":
+                        self.assertEqual(curve.ref_lct, chlr.ref_lct)
+                    else:
+                        self.assertFalse(hasattr(curve, "ref_lct"))
+
+                    # The reference values of the curve are used, not the ones of the chiller
+                    curve.out_var = "eir-f-t"
+                    curve.ref_lwt, curve.ref_ect = 5.56, 23.89
+                    self.assertEqual(chlr.get_curve_ref_values(curve), [5.56, 23.89])
+
+    def test_best_match_condenser_flow_rate(self):
+        """The condenser flow rate should be the one of the chiller, not of its library match."""
+        for ref_cap in [100, 500, 1000]:
+            for model in ["ect_lwt", "lct_lwt"]:
+                with self.subTest(ref_cap=ref_cap, model=model):
+                    chlr = cp.Chiller(
+                        ref_cap=ref_cap,
+                        ref_cap_unit="ton",
+                        full_eff=0.56,
+                        full_eff_unit="kW/ton",
+                        part_eff=0.48,
+                        part_eff_unit="kW/ton",
+                        compressor_type="centrifugal",
+                        condenser_type="water",
+                        compressor_speed="variable",
+                        model=model,
+                    )
+                    gen = cp.Generator(chlr, method="best_match")
+                    gen.generate_set_of_curves(agg_only=True)
+
+                    for curve in chlr.set_of_curves:
+                        self.assertAlmostEqual(
+                            curve.ref_cond_fluid_flow, chlr.get_ref_cond_flow_rate()
+                        )
+                        # About 3 gpm/ton (1.89e-4 m3/s per ton)
+                        self.assertAlmostEqual(
+                            curve.ref_cond_fluid_flow / ref_cap, 1.89e-4, delta=1e-5
+                        )
+
+    def test_capacity_units(self):
+        # The same chiller should lead to the same results regardless of its capacity unit
+        for model in ["ect_lwt", "lct_lwt"]:
+            results = []
+            for unit in ["ton", "kW", "W"]:
+                chlr = cp.Chiller(
+                    ref_cap=cp.Units(500, "ton").conversion(unit),
+                    ref_cap_unit=unit,
+                    full_eff=0.56,
+                    full_eff_unit="kW/ton",
+                    part_eff=0.48,
+                    part_eff_unit="kW/ton",
+                    compressor_type="centrifugal",
+                    condenser_type="water",
+                    compressor_speed="variable",
+                    model=model,
+                )
+                chlr.generate_set_of_curves(method="nearest_neighbor", agg_only=True)
+                results.append(
+                    [chlr.get_ref_cond_flow_rate(), chlr.calc_rated_eff("part")]
+                    + [
+                        getattr(curve, f"coeff{i}")
+                        for curve in chlr.set_of_curves
+                        for i in range(1, curve.nb_coeffs() + 1)
+                    ]
+                )
+
+            # Heat rejected by the condenser: 500 tons of cooling and 280 kW of power
+            heat = cp.Units(500, "ton").conversion("kW") + 500 * 0.56
+            flow = heat / ((chlr.ref_lct - chlr.ref_ect) * 4.18 * 995)
+            self.assertAlmostEqual(results[0][0] / flow, 1.0, places=2)
+            for result in results[1:]:
+                for value, expected in zip(result, results[0]):
+                    self.assertAlmostEqual(value, expected, places=6)

@@ -15,6 +15,7 @@ You might be interested in **Copper** if you are an energy modeler, engineer, or
    Introduction
    Methodology
    Equipment
+   Inputs and Assumptions
    Quickstart Guide
    Additional Examples
    Applications

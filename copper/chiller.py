@@ -21,6 +21,15 @@ equipment_references = json.load(
 
 
 class Chiller(Equipment):
+    ref_cap_var = "ref_cap"
+    gradient_signs = {
+        "eir-f-t": 1,
+        "eir-f-plr": 1,
+        "eir-f-plr-dt": 1,
+        "cap-f-t": -1,
+    }
+    lib_ignored_fields = ["full_eff_alt", "full_eff_unit_alt"]
+
     def __init__(
         self,
         ref_cap,
@@ -44,7 +53,7 @@ class Chiller(Equipment):
         min_unloading=0.1,
         min_plr=None,
     ):
-        self.type = "chiller"
+        self.type = "Chiller"
         self.compressor_type = compressor_type
         self.condenser_type = condenser_type
         self.compressor_speed = compressor_speed
@@ -55,7 +64,8 @@ class Chiller(Equipment):
         self.full_eff_alt = full_eff_alt
         self.full_eff_unit_alt = full_eff_unit_alt
         self.part_eff = part_eff
-        self.part_eff_unit = part_eff_unit
+        # The unit of the full load efficiency is used if it is not specified
+        self.part_eff_unit = part_eff_unit or full_eff_unit
         self.part_eff_ref_std = part_eff_ref_std
         self.part_eff_alt = part_eff_alt
         self.part_eff_unit_alt = part_eff_unit_alt
@@ -128,7 +138,7 @@ class Chiller(Equipment):
         self.ref_lwt, self.ref_ect, self.ref_lct = lwt, ect, lct
 
     def get_ref_cond_flow_rate(self):
-        """Function to compute the reference condenser flow rate given ref_cap, full_eff, ref_lct and ref_lwt
+        """Function to compute the reference condenser flow rate given ref_cap, full_eff, ref_lct and ref_ect
 
         :return: Reference condenser flow rate
         :rtype: float
@@ -136,17 +146,9 @@ class Chiller(Equipment):
         """
 
         # Convert reference capacity if needed
-        if self.ref_cap_unit != "kW":
-            evap_cap_ton = Units(value=self.ref_cap, unit=self.ref_cap_unit)
-            evap_power = evap_cap_ton.conversion(new_unit="kW")
-        else:
-            evap_power = self.ref_cap
-
-        if self.ref_cap_unit != "kW/ton":
-            ref_cap = Units(value=self.ref_cap, unit=self.ref_cap_unit)
-            ref_cap = ref_cap.conversion(new_unit="kW/ton")
-        else:
-            ref_cap = self.ref_cap
+        ref_cap = Units(value=self.ref_cap, unit=self.ref_cap_unit)
+        evap_power = ref_cap.conversion(new_unit="kW")
+        ref_cap_ton = ref_cap.conversion(new_unit="ton")
 
         # Convert reference efficiency if needed
         if self.full_eff_unit != "kW/ton":
@@ -159,22 +161,15 @@ class Chiller(Equipment):
 
         # Retrieve curves
         curves = self.get_chiller_curves()
-        cap_f_t = curves["cap-f-t"]
-        eir_f_t = curves["eir-f-t"]
-        eir_f_plr = curves["eir-f-plr"]
 
-        cap_f_lwt_lct_rated = cap_f_t.evaluate(self.ref_lwt, self.ref_lct)
-        cap_f_lwt_lct = cap_f_t.evaluate(self.ref_lwt, self.ref_lct)
-        cap_op = 1.0 * cap_f_lwt_lct
-        plr = 1.0 * cap_f_lwt_lct_rated / cap_op
-
-        # Calculate compressor power [kW]
+        # Calculate compressor power [kW] at full load and reference conditions, the
+        # independent variables of the curves depend on the chiller model
         comp_power = (
-            ref_cap
+            ref_cap_ton
             * full_eff
-            * cap_f_lwt_lct
-            * eir_f_t.evaluate(self.ref_lwt, self.ref_lct)
-            * eir_f_plr.evaluate(self.ref_lct, plr)
+            * curves["cap-f-t"].get_out_reference(self)
+            * curves["eir-f-t"].get_out_reference(self)
+            * curves["eir-f-plr"].get_out_reference(self)
         )
         cond_cap = evap_power + comp_power
 
@@ -200,6 +195,64 @@ class Chiller(Equipment):
         ref_cond_flow_rate = cond_cap / ((self.ref_lct - self.ref_ect) * c_p * rho)
 
         return ref_cond_flow_rate
+
+    def set_ref_cond_flow_rate(self):
+        """Assign the reference condenser flow rate of the chiller to its curves. Only applicable to water-cooled chillers."""
+        if self.condenser_type == "water":
+            ref_cond_flow_rate = self.get_ref_cond_flow_rate()
+            for curve in self.set_of_curves:
+                curve.ref_cond_fluid_flow = ref_cond_flow_rate
+                curve.ref_evap_fluid_flow = 0
+
+    def set_curve_ref_attributes(self, curve):
+        """Assign the reference flow rates and temperatures of the chiller to a new curve.
+
+        :param copper.curves.Curve curve: Curve associated with the chiller
+
+        """
+        curve.ref_evap_fluid_flow = 0
+        curve.ref_cond_fluid_flow = 0
+        curve.ref_lwt = self.ref_lwt
+        curve.ref_ect = self.ref_ect
+        # Not applicable to air-cooled chillers
+        if self.ref_lct is not None:
+            curve.ref_lct = self.ref_lct
+
+    def get_curve_ref_values(self, curve):
+        """Get the values of the independent variables at which a curve of the chiller was normalized.
+        The reference temperatures of the curve are used because they can be different from the rated temperatures of the chiller, for instance for the curves from the library.
+
+        :param copper.curves.Curve curve: Curve associated with the chiller
+        :return: List of reference values
+        :rtype: list
+
+        """
+        if self.model == "ect_lwt":
+            ref_cond_temp = curve.ref_ect
+            eir_f_plr_ref_values = [1.0, 0.0]
+        elif self.model == "lct_lwt":
+            ref_cond_temp = curve.ref_lct
+            eir_f_plr_ref_values = [curve.ref_lct, 1.0]
+        else:
+            raise ValueError("Algorithm not supported.")
+
+        if curve.out_var == "eir-f-plr":
+            return eir_f_plr_ref_values
+        return [curve.ref_lwt, ref_cond_temp]
+
+    def update_curves_ref_data(self, curves):
+        """Assign curves to the chiller and update their reference temperatures and condenser flow rate.
+
+        :param list curves: List of curves
+
+        """
+        self.set_of_curves = curves
+        for curve in curves:
+            curve.ref_lwt = self.ref_lwt
+            curve.ref_ect = self.ref_ect
+            if self.ref_lct is not None:
+                curve.ref_lct = self.ref_lct
+        self.set_ref_cond_flow_rate()
 
     def calc_eff_ect(self, cap_f_t, eir_f_t, eir_f_plr, eir_ref, ect, lwt, load):
         """Calculate chiller efficiency using the ECT-based model for a specific ECT and load value (percentage load).
@@ -284,7 +337,7 @@ class Chiller(Equipment):
                     )  # kJ/kg.K
                     rho = CP.PropsSI("D", "P", 101325, "T", ect[idx] + 273.15, "Water")
 
-                    # Gather arguments for determination fo leaving condenser temperature through iteration
+                    # Gather arguments for determination of leaving condenser temperature through iteration
                     if idx == 0:  # Full load rated conditions
                         args = [
                             lwt,
@@ -401,7 +454,7 @@ class Chiller(Equipment):
             std = self.part_eff_ref_std_alt
         else:
             std = self.part_eff_ref_std
-        chiller_data = equipment_references[self.type][std][self.condenser_type]
+        chiller_data = equipment_references[self.type.lower()][std][self.condenser_type]
         lwt = Equipment.convert_to_deg_c(chiller_data["lwt"], chiller_data["lwt_unit"])
         ect = [
             Equipment.convert_to_deg_c(t, chiller_data["ect_unit"])
@@ -449,7 +502,7 @@ class Chiller(Equipment):
         return lct
 
     def cond_inlet_temp_residual(self, lct, args):
-        """Calculate the enetering condenser temperature residual based on a leaving condenser temperature.
+        """Calculate the entering condenser temperature residual based on a leaving condenser temperature.
 
         :param float lct: Leaving condenser temperature (deg. C)
         :return: Entering condenser temperature residual
@@ -518,7 +571,7 @@ class Chiller(Equipment):
         """
         lib = Library(path=lib_path)
         filters = [
-            ("eqp_type", "chiller"),
+            ("eqp_type", "Chiller"),
             ("condenser_type", self.condenser_type),
             ("sim_engine", self.sim_engine),
             ("model", self.model),
@@ -640,7 +693,7 @@ class Chiller(Equipment):
         """Function to generate seed curves specific to a chiller and sets relevant attributes (misc_attr, ranges).
 
         :param copper.library.Library lib: Chiller library object
-        :param list fitlers: List of tuples containing the filter keys and values
+        :param list filters: List of tuples containing the filter keys and values
         :param list csets: List of set of curves object corresponding to selected chillers from library
         :rtype: SetsofCurves
 
@@ -664,12 +717,13 @@ class Chiller(Equipment):
         full_eff = Units(self.full_eff, self.full_eff_unit)
         full_eff_cop = full_eff.conversion("cop")
         part_eff = Units(self.part_eff, self.part_eff_unit)
-        part_eff_cop = part_eff.conversion("cop")
+        part_eff_cop = part_eff.conversion("cop") if self.part_eff else 0
 
         self.misc_attr = {
             "model": self.model,
-            "ref_cap": self.ref_cap,
-            "ref_cap_unit": "",
+            # The capacity of the chillers in the library is in tons
+            "ref_cap": Units(self.ref_cap, self.ref_cap_unit).conversion("ton"),
+            "ref_cap_unit": "ton",
             "full_eff": full_eff_cop,
             "part_eff": part_eff_cop,
             "ref_eff_unit": "",

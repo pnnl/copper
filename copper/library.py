@@ -12,6 +12,16 @@ location = os.path.dirname(os.path.realpath(__file__))
 chiller_lib = os.path.join(location, "data", "chiller_curves.json")
 unitarydx_lib = os.path.join(location, "data", "unitarydirectexpansion_curves.json")
 
+# Fields related to the part load efficiency of an equipment
+PART_EFF_FIELDS = [
+    "part_eff",
+    "part_eff_unit",
+    "part_eff_ref_std",
+    "part_eff_alt",
+    "part_eff_unit_alt",
+    "part_eff_ref_std_alt",
+]
+
 
 class Library:
     def __init__(self, path=chiller_lib, rating_std="", export=False):
@@ -20,39 +30,30 @@ class Library:
         # Load library
         self.data = json.loads(open(self.path, "r").read())
 
+        # Curves used to be stored by name instead of in a list
+        for vals in self.data.values():
+            if isinstance(vals["set_of_curves"], dict):
+                vals["set_of_curves"] = [
+                    {"out_var": name, **curve}
+                    for name, curve in vals["set_of_curves"].items()
+                ]
+
+        # Determine the number of speeds covered by the curves of each item, stored as a string
+        # so it can be used as a filter
+        for vals in self.data.values():
+            vals["nb_speeds"] = str(
+                max(int(c.get("speed", 1)) for c in vals["set_of_curves"])
+            )
+
         # Calculate part load efficiency for each item in the library
         for item, vals in self.data.items():
             # Cannot calculate the part load efficiency
             # if full load efficiency is not specified
-            if not vals["full_eff"] is None and vals["condenser_type"] != "hr_scroll":
-                # Get equipment properties
-                class_name = vals["eqp_type"][0].upper() + vals["eqp_type"][1:]
-                full_class_path = "copper." + class_name
-                props = inspect.getfullargspec(eval(full_class_path).__init__)[0]
-                if "self" in props:
-                    props.remove("self")
-
+            if vals["full_eff"] is not None and vals["condenser_type"] != "hr_scroll":
                 # Set the equipment properties
                 # using values from the library
-                obj_args = {}
-                for p in props:
-                    if (
-                        not "part_eff" in p
-                        and not "set_of_curves" in p
-                        and not "alt" in p
-                        and not "degradation_coefficient" in p
-                        and not "indoor_fan_speeds_mapping" in p
-                        and not "indoor_fan_speeds" in p
-                        and not "indoor_fan_curve_coef" in p
-                        and not "indoor_fan_curve" in p
-                        and not "indoor_fan_power_unit" in p
-                        and not "control_power_unit" in p
-                    ):
-                        obj_args[p] = vals[p]
-                    elif (
-                        p == "part_eff" and class_name == "UnitaryDirectExpansion"
-                    ):  # TODO: set to be recalculated like chillers
-                        org_part_eff = vals[p]
+                eqp_class = self.get_eqp_class(vals)
+                obj_args = self.get_eqp_args(vals)
 
                 # Temporarily set the part load efficiency to the
                 # full load efficiency, units are assumed to be
@@ -60,21 +61,19 @@ class Library:
                 obj_args["part_eff_unit"] = vals["full_eff_unit"]
                 obj_args["part_eff"] = vals["full_eff"]
 
-                # Create instance of the equipment
-                obj = eval(full_class_path)(**obj_args)
-
                 # Retrieve curves for library item
-                obj_args["set_of_curves"] = self.get_set_of_curves_by_name(item).curves
+                set_of_curves = self.get_set_of_curves_by_name(item)
+                obj_args["set_of_curves"] = set_of_curves.curves
 
                 if export:
-                    self.get_set_of_curves_by_name(item).export("./curves", fmt="idf")
+                    set_of_curves.export("./curves", fmt="idf")
 
                 # Set rating Stds
                 if self.rating_std != "":
                     obj_args["part_eff_ref_std"] = self.rating_std
 
-                # Update instance of the equipment
-                obj = eval(full_class_path)(**obj_args)
+                # Create instance of the equipment
+                obj = eqp_class(**obj_args)
 
                 # Compute part load efficiency
                 part_eff = obj.calc_rated_eff(
@@ -82,13 +81,9 @@ class Library:
                 )
 
                 # Set part load efficiency if
-                # the calculation was sucessful
+                # the calculation was successful
                 if part_eff > -999:
-                    if (
-                        class_name == "UnitaryDirectExpansion"
-                    ):  # TODO: set to be recalculated like chillers
-                        vals["part_eff"] = org_part_eff
-                    else:
+                    if eqp_class.recalculate_lib_part_eff:
                         vals["part_eff"] = part_eff
                     vals["part_eff_unit"] = vals["full_eff_unit"]
                 else:
@@ -97,36 +92,49 @@ class Library:
                     if "part_eff_unit" in vals.keys():
                         del vals["part_eff_unit"]
 
+    def get_eqp_class(self, data):
+        """Get the class corresponding to the type of an equipment from the library.
+
+        :param dict data: Equipment data in a dict format
+        :return: Equipment class (e.g. copper.chiller.Chiller)
+        :rtype: type
+
+        """
+        return getattr(copper, data["eqp_type"][0].upper() + data["eqp_type"][1:])
+
+    def get_eqp_args(self, data):
+        """Get the arguments needed to create an equipment using data from the library.
+        The curves, the part load efficiency, and the fields listed in `lib_ignored_fields` by the equipment class are not included.
+
+        :param dict data: Equipment data in a dict format
+        :return: Arguments of the equipment class and their values
+        :rtype: dict
+
+        """
+        eqp_class = self.get_eqp_class(data)
+        ignored_fields = [
+            "self",
+            "set_of_curves",
+            *PART_EFF_FIELDS,
+            *eqp_class.lib_ignored_fields,
+        ]
+
+        return {
+            arg: data[arg]
+            for arg in inspect.getfullargspec(eqp_class.__init__).args
+            if arg not in ignored_fields
+        }
+
     def load_obj(self, data):
-        """Load data for an equipment from the libary.
+        """Load data for equipment from the library.
 
         :param dict data: Equipment data in a dict format
         :return: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
 
         """
-        # Get equipment properties
-        class_name = data["eqp_type"][0].upper() + data["eqp_type"][1:]
-        full_class_path = "copper." + class_name
-        props = inspect.getfullargspec(eval(full_class_path).__init__)[0]
-        props.remove("self")
-
         # Set the equipment properties
         # using values from the library
-        obj_args = {}
-        for p in props:
-            if (
-                not "part_eff" in p
-                and not "set_of_curves" in p
-                and not "alt" in p
-                and not "degradation_coefficient" in p
-                and not "indoor_fan_speeds_mapping" in p
-                and not "indoor_fan_speeds" in p
-                and not "indoor_fan_curve_coef" in p
-                and not "indoor_fan_curve" in p
-                and not "indoor_fan_power_unit" in p
-                and not "control_power_unit" in p
-            ):
-                obj_args[p] = data[p]
+        obj_args = self.get_eqp_args(data)
 
         # Temporarily set the part load efficiency to the
         # full load efficiency, units are assumed to be
@@ -135,9 +143,7 @@ class Library:
         obj_args["part_eff"] = data["full_eff"]
 
         # Create instance of the equipment
-        obj = eval(full_class_path)(**obj_args)
-
-        return obj
+        return self.get_eqp_class(data)(**obj_args)
 
     def content(self):
         """Content of a library in a dict format.
@@ -177,7 +183,7 @@ class Library:
         :rtype: list
 
         """
-        # Find name of equiment that match specified filter
+        # Find name of equipment that match specified filter
         eqp_match = self.find_equipment(filters)
 
         # List of sets of curves that match specified filters
@@ -186,55 +192,22 @@ class Library:
         # Retrieve identified equipment's sets of curves from the library
         for name, props in eqp_match.items():
             c_set = SetofCurves()
-            class_name = props["eqp_type"][0].upper() + props["eqp_type"][1:]
-            full_class_path = "copper." + class_name
-            # Get equipment properties
-            eqp_class_info = inspect.getfullargspec(eval(full_class_path).__init__)
-            sign_eqp_class = inspect.signature(eval(full_class_path).__init__)
-            eqp_props = eqp_class_info[0]
-            eqp_props.remove("self")
-
-            # List of propeties that should get defaulted
-            prop_to_default = [
-                "part_eff_ref_std",
-                "indoor_fan_speeds_mapping",
-                "indoor_fan_speeds",
-                "indoor_fan_curve_coef",
-                "indoor_fan_power_unit",
-                "control_power_unit",
-            ]
 
             # Set the equipment properties
             # using values from the library
-            obj_args = {}
-            for p in eqp_props:
-                if not "set_of_curves" in p:
-                    if part_eff_flag and "part_eff" in p:
-                        if p in props.keys():
-                            obj_args[p] = props[p]
-                    elif p in prop_to_default:
-                        obj_args[p] = sign_eqp_class.parameters[p].default
-                    elif (
-                        "part_eff" in p
-                        or "alt" in p
-                        or "degradation_coefficient" in p
-                        or "indoor_fan_curve_coef" in p
-                        or "indoor_fan_curve" in p
-                        or "indoor_fan_power_unit" in p
-                        or "control_power_unit" in p
-                    ):
-                        pass
-                    else:
-                        obj_args[p] = props[p]
+            obj_args = self.get_eqp_args(props)
+            if part_eff_flag:
+                for field in PART_EFF_FIELDS:
+                    if field in props.keys():
+                        obj_args[field] = props[field]
 
             # Create instance of the equipment
-            obj = eval(full_class_path)(**obj_args)
-            c_set.eqp = obj
+            c_set.eqp = self.get_eqp_class(props)(**obj_args)
 
-            # Retrive all attributes of the sets of curves object
+            # Retrieve all attributes of the sets of curves object
             for c_att in list(c_set.__dict__):
                 # Set the attribute of new Curve object
-                # if attrubute are identified in database entry
+                # if attribute are identified in database entry
                 if c_att in list(self.data[name].keys()):
                     c_set.__dict__[c_att] = self.data[name][c_att]
 
@@ -243,11 +216,7 @@ class Library:
             # Create new SetofCurves and Curve objects for all the
             # sets of curves identified as matching the filters
             for c in self.data[name]["set_of_curves"]:
-                c_lst.append(
-                    self.get_curve(
-                        c, self.data[name], eqp=self.load_obj(self.data[name])
-                    )
-                )
+                c_lst.append(self.get_curve(c, eqp=self.load_obj(self.data[name])))
             c_set.name = name
             c_set.curves = c_lst
             set_of_curvess.append(c_set)
@@ -311,38 +280,30 @@ class Library:
         # Define curve objects
         try:
             for c in self.data[name]["set_of_curves"]:
-                c_lst.append(
-                    self.get_curve(
-                        c, self.data[name], eqp=self.load_obj(self.data[name])
-                    )
-                )
+                c_lst.append(self.get_curve(c, eqp=self.load_obj(self.data[name])))
             # Add curves to set of curves object
             c_set.curves = c_lst
             return c_set
         except:
             raise ValueError("Cannot find curve in library.")
 
-    def get_curve(self, c, c_name, eqp):
-        """Retrieve individual attribute of a curve object.
+    def get_curve(self, c, eqp):
+        """Create a curve object using data from the library.
 
-        :param Curve c: Curve object
-        :param str c_name: Name of the curve object
-        :param str eqp_type: Type of equipment associated with the curve
+        :param dict c: Curve data in a dict format
+        :param eqp: Instance of the equipment associated with the curve (e.g. copper.chiller.Chiller)
         :return: Curve object
         :rtype: Curve
 
         """
-        # Curve properties
-        c_prop = c_name["set_of_curves"][c]
         # Initialize curve object
-        c_obj = Curve(eqp, c_prop["type"])
-        c_obj.out_var = c
-        # Retrive all attributes of the curve object
-        for c_att in list(Curve(eqp, c_prop["type"]).__dict__):
+        c_obj = Curve(eqp, c["type"])
+        # Retrieve all attributes of the curve object
+        for c_att in list(Curve(eqp, c["type"]).__dict__):
             # Set the attribute of new Curve object
-            # if attrubute are identified in database entry
-            if c_att in list(c_prop.keys()):
-                c_obj.__dict__[c_att] = c_prop[c_att]
+            # if attribute are identified in database entry
+            if c_att in list(c.keys()):
+                c_obj.__dict__[c_att] = c[c_att]
         return c_obj
 
     def find_base_curves(self, filters, eqp):
@@ -366,7 +327,7 @@ class Library:
                     self.get_best_match(eqp, eqp_match)
                 )
             else:
-                return self.get_set_of_curves_by_name(eqp_match)
+                return self.get_set_of_curves_by_name(next(iter(eqp_match)))
         else:
             raise ValueError(
                 "Could not find a set of curves that matches the specified properties."
@@ -374,6 +335,7 @@ class Library:
 
     def get_best_match(self, eqp, matches):
         """Find the set of curves matching the equipment characteristics the best.
+        The capacity and full load efficiency of the potential matches are compared at the rated conditions of the equipment.
 
         :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)
         :param dict matches: All potential matches
@@ -381,30 +343,37 @@ class Library:
         :rtype: str
 
         """
+        if eqp.ref_cap_var is None:
+            raise ValueError("Equipment type not supported.")
+        ref_cap = getattr(eqp, eqp.ref_cap_var)
+
         # Initialize numeric attribute difference
         diff = float("inf")
+        best_match = None
 
         # Iterate over matches and calculate the
         # difference in numeric fields
         for name, val in matches.items():
             # Retrieve full load/reference numeric attribute
-            if eqp.type == "chiller":
-                cap = val["ref_cap"]
-                cap_unit = val["ref_cap_unit"]
-                ref_cap = eqp.ref_cap
-                eff = val["full_eff"]
-                eff_unit = matches[name]["full_eff_unit"]
-
-            elif eqp.type == "UnitaryDirectExpansion":
-                cap = val["ref_net_cap"]
-                cap_unit = val["ref_cap_unit"]
-                ref_cap = eqp.ref_net_cap
-                eff = val["full_eff"]
-                eff_unit = matches[name]["full_eff_unit"]
-            else:
-                raise ValueError("Equipment type not supported.")
+            cap = val[eqp.ref_cap_var]
+            cap_unit = val["ref_cap_unit"]
+            eff = val["full_eff"]
+            eff_unit = val["full_eff_unit"]
 
             if cap is not None:
+                # The library reference capacity and efficiency can be defined at other
+                # conditions than the rated conditions of the equipment
+                set_of_curves = SetofCurves()
+                set_of_curves.curves = [
+                    self.get_curve(c, eqp=eqp) for c in val["set_of_curves"]
+                ]
+                cap_modifier, eir_modifier = set_of_curves.get_rated_modifiers(eqp)
+                if not (cap_modifier > 0 and eir_modifier > 0):
+                    continue
+                cap *= cap_modifier
+                eff = Units(eff, eff_unit).conversion("cop") / eir_modifier
+                eff_unit = "cop"
+
                 # Capacity conversion
                 if cap_unit != eqp.ref_cap_unit:
                     c_unit = Units(cap, cap_unit)
@@ -428,5 +397,10 @@ class Library:
 
                     # Update best match
                     best_match = name
+
+        if best_match is None:
+            raise ValueError(
+                "None of the potential matches have a valid capacity at rated conditions."
+            )
 
         return best_match

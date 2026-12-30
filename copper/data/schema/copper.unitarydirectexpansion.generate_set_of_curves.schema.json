@@ -21,16 +21,16 @@
                     }
                 },
                 "method": {
-                    "description": "Aggregation method used to generate the typical curve",
+                    "description": "Method used to select the initial curves",
                     "type": "string",
-                    "enum": ["nearest_neighbor", "average", "median"]
+                    "enum": ["best_match", "nearest_neighbor", "weighted_average"]
                 },
                 "tol": {
                     "description": "Tolerance for the optimization process",
                     "type": "number"
                 },
                 "max_gen": {
-                    "description": "Maxmimum number of generation to run",
+                    "description": "Maximum number of generation to run",
                     "type": "number"
                 },
                 "num_nearest_neighbors": {
@@ -48,7 +48,12 @@
                 "export_format": {
                     "description": "File format of the generated performance curves",
                     "type": "string",
-                    "enum": ["idf", "json", "csv"]
+                    "enum": ["idf", "json", "csv", "inp"]
+                },
+                "export_units": {
+                    "description": "Units of the generated performance curves, by default: ip for inp files, si for other formats",
+                    "type": "string",
+                    "enum": ["si", "ip"]
                 },
                 "export_name": {
                     "description": "Name of the generated set of performance curves",
