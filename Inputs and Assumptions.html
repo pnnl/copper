@@ -1,0 +1,526 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inputs and Assumptions &mdash; Copper 0.3.2 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/custom.css?v=deb906d1" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=71d9d8e6"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Quickstart Guide" href="Quickstart%20Guide.html" />
+    <link rel="prev" title="Medium to Large Unitary Air Conditioners" href="Medium%20to%20Large%20Unitary%20Air%20Conditioners.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #B87333" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            Copper
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Methodology.html">Methodology</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equipment.html">Equipment</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Inputs and Assumptions</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#basic-assumptions">Basic assumptions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#units">Units</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#chiller-inputs">Chiller inputs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#unitary-air-conditioner-inputs">Unitary air conditioner inputs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#curve-generation-inputs">Curve generation inputs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#rated-conditions">Rated conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#glossary">Glossary</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart%20Guide.html">Quickstart Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Additional%20Examples.html">Additional Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Applications.html">Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Code%20Documentation.html">Code Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="License.html">License</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Acknowledgement.html">Acknowledgement</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #B87333" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">Copper</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Inputs and Assumptions</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Inputs and Assumptions.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="inputs-and-assumptions">
+<h1>Inputs and Assumptions<a class="headerlink" href="#inputs-and-assumptions" title="Link to this heading"></a></h1>
+<p>This page describes the inputs used to define equipment in <strong>Copper</strong>, and the assumptions made about them. The terms used are defined in the <a class="reference internal" href="#glossary"><span class="std std-ref">glossary</span></a>.</p>
+<section id="basic-assumptions">
+<h2>Basic assumptions<a class="headerlink" href="#basic-assumptions" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Efficiencies are net efficiencies.</strong> For unitary air conditioners, <cite>full_eff</cite> and <cite>part_eff</cite> are the rated (AHRI) efficiencies of the whole unit: the heat added by the indoor fan is subtracted from the cooling capacity, and the power includes the compressors, the outdoor fan, the indoor fan, and the controls. Do not enter gross efficiencies.</p></li>
+<li><p><strong>Capacities of unitary air conditioners can be net or gross.</strong> Specify either <cite>ref_net_cap</cite> or <cite>ref_gross_cap</cite>, not both. <strong>Copper</strong> calculates the other one: <cite>net capacity = gross capacity - indoor fan power</cite>.</p></li>
+<li><p><strong>No net/gross distinction is made for chillers.</strong> <cite>ref_cap</cite>, <cite>full_eff</cite>, and <cite>part_eff</cite> are used as specified, and should be the rated values.</p></li>
+<li><p><strong>Capacities and efficiencies are specified at rated conditions</strong>, see <a class="reference internal" href="#rated-conditions">Rated conditions</a>.</p></li>
+<li><p><strong>IPLV and IEER are metrics, not units.</strong> The part load efficiency is an IPLV for chillers and an IEER for unitary air conditioners. Its unit is one of the efficiency units, for instance, use <cite>part_eff_unit=”eer”</cite> for an IEER.</p></li>
+<li><p><strong>Performance curves for capacity are applied to the gross capacity</strong> of unitary air conditioners.</p></li>
+<li><p><strong>Performance curves are normalized</strong>: their output is 1.0 at reference conditions, which are the rated conditions for curves generated by <strong>Copper</strong>.</p></li>
+<li><p><strong>Performance curves use SI units</strong>: temperatures are in degrees Celsius. They can be exported in IP units (degrees Fahrenheit) using <cite>export_units</cite>; curves exported for DOE-2 are always in IP units.</p></li>
+</ul>
+</section>
+<section id="units">
+<h2>Units<a class="headerlink" href="#units" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Quantity</p></th>
+<th class="head"><p>Units</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Capacity</p></td>
+<td><p><cite>ton</cite>, <cite>kW</cite>, <cite>W</cite>, <cite>kbtu/h</cite>, <cite>btu/h</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p>Efficiency</p></td>
+<td><p><cite>kW/ton</cite>, <cite>cop</cite>, <cite>eer</cite>, <cite>eir</cite></p></td>
+</tr>
+</tbody>
+</table>
+<p>Units are case-sensitive. With the command line interface, <cite>eir</cite> and <cite>btu/h</cite> cannot be used, nor can <cite>kbtu/h</cite> for chillers.</p>
+</section>
+<section id="chiller-inputs">
+<h2>Chiller inputs<a class="headerlink" href="#chiller-inputs" title="Link to this heading"></a></h2>
+<p>Inputs without a default value are required.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 18.0%" />
+<col style="width: 58.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Input</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><cite>ref_cap</cite></p></td>
+<td></td>
+<td><p>Cooling capacity at rated conditions</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>ref_cap_unit</cite></p></td>
+<td></td>
+<td><p>Unit of <cite>ref_cap</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>full_eff</cite></p></td>
+<td></td>
+<td><p>Full load efficiency at rated conditions</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>full_eff_unit</cite></p></td>
+<td></td>
+<td><p>Unit of <cite>full_eff</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>part_eff</cite></p></td>
+<td><p>0</p></td>
+<td><p>Part load efficiency (IPLV). Needed to generate curves, unless <cite>agg_only</cite> is used</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>part_eff_unit</cite></p></td>
+<td><p><cite>full_eff_unit</cite></p></td>
+<td><p>Unit of <cite>part_eff</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>compressor_type</cite></p></td>
+<td></td>
+<td><p><cite>centrifugal</cite>, <cite>screw</cite>, <cite>scroll</cite>, <cite>reciprocating</cite>, <cite>scroll/screw</cite>, <cite>positive_displacement</cite>, or <cite>any</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>condenser_type</cite></p></td>
+<td></td>
+<td><p><cite>water</cite> or <cite>air</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>compressor_speed</cite></p></td>
+<td></td>
+<td><p><cite>constant</cite>, <cite>variable</cite>, or <cite>any</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>model</cite></p></td>
+<td><p><cite>ect_lwt</cite></p></td>
+<td><p><cite>ect_lwt</cite>: curves based on the entering condenser temperature. <cite>lct_lwt</cite>: curves based on the leaving condenser temperature, only available in the library for water-cooled chillers</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>part_eff_ref_std</cite></p></td>
+<td><p><cite>ahri_550/590</cite></p></td>
+<td><p>Rating standard: <cite>ahri_550/590</cite> or <cite>ahri_551/591</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>min_unloading</cite></p></td>
+<td><p>0.1</p></td>
+<td><p>Minimum unloading ratio. The performance curve for part load is not evaluated below this ratio when calculating efficiencies</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>min_plr</cite></p></td>
+<td><p><cite>min_unloading</cite></p></td>
+<td><p>Minimum part load ratio</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>sim_engine</cite></p></td>
+<td><p><cite>energyplus</cite></p></td>
+<td><p>Simulation engine used to select curves from the library</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>set_of_curves</cite></p></td>
+<td><p>(empty)</p></td>
+<td><p>Performance curves of the chiller, if they already exist</p></td>
+</tr>
+</tbody>
+</table>
+<p>A second set of targets can be specified with <cite>full_eff_alt</cite>, <cite>full_eff_unit_alt</cite>, <cite>part_eff_alt</cite>, <cite>part_eff_unit_alt</cite>, and <cite>part_eff_ref_std_alt</cite>, for instance to match ratings for both AHRI 550/590 and AHRI 551/591. They are not used by default, and their units must be specified.</p>
+</section>
+<section id="unitary-air-conditioner-inputs">
+<h2>Unitary air conditioner inputs<a class="headerlink" href="#unitary-air-conditioner-inputs" title="Link to this heading"></a></h2>
+<p>Inputs without a default value are required.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 18.0%" />
+<col style="width: 56.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Input</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><cite>ref_net_cap</cite> or <cite>ref_gross_cap</cite></p></td>
+<td></td>
+<td><p>Net or gross cooling capacity at rated conditions. Only one of them must be specified.</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>ref_cap_unit</cite></p></td>
+<td><p><cite>W</cite></p></td>
+<td><p>Unit of the capacity</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>full_eff</cite></p></td>
+<td></td>
+<td><p>Net full load efficiency at rated conditions</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>full_eff_unit</cite></p></td>
+<td></td>
+<td><p>Unit of <cite>full_eff</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>part_eff</cite></p></td>
+<td><p>0</p></td>
+<td><p>Net part load efficiency (IEER). Needed to generate curves, unless <cite>agg_only</cite> is used</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>part_eff_unit</cite></p></td>
+<td><p><cite>full_eff_unit</cite></p></td>
+<td><p>Unit of <cite>part_eff</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>compressor_type</cite></p></td>
+<td></td>
+<td><p><cite>scroll</cite> is currently the only supported type</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>compressor_speed</cite></p></td>
+<td><p><cite>constant</cite></p></td>
+<td><p>Description of the compressor speed control. It is not used to select curves, see <cite>compressor_stages</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>compressor_stages</cite></p></td>
+<td><p>(empty)</p></td>
+<td><p>Ratio of the net rated capacity of each stage to the full capacity, for instance <cite>[0.5, 1.0]</cite>. An empty list corresponds to a single-stage unit</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>condenser_type</cite></p></td>
+<td><p><cite>air</cite></p></td>
+<td><p>Only air-cooled units are currently in the library</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>part_eff_ref_std</cite></p></td>
+<td><p><cite>ahri_340/360</cite></p></td>
+<td><p>Rating standard. No other standard is currently supported</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>model</cite></p></td>
+<td><p><cite>simplified_bf</cite></p></td>
+<td><p>Simplified bypass factor model, the only model currently supported</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>degradation_coefficient</cite></p></td>
+<td><p>0.115</p></td>
+<td><p>Cycling degradation coefficient (C<sub>D</sub>): <cite>PLF = 1 - C_D * (1 - PLR)</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>indoor_fan_power</cite></p></td>
+<td><p>0.365 W/cfm, 400 cfm/ton</p></td>
+<td><p>Indoor fan power at full flow. The default follows AHRI 210/240 (2024), and is based on the net capacity</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>indoor_fan_power_unit</cite></p></td>
+<td><p><cite>kW</cite></p></td>
+<td><p>Unit of <cite>indoor_fan_power</cite>: <cite>kW</cite> or <cite>W</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>indoor_fan_speeds</cite></p></td>
+<td><p>1</p></td>
+<td><p>Number of indoor fan speeds. The fan always runs at full power when it is 1, unless a fan curve is used</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>indoor_fan_speeds_mapping</cite></p></td>
+<td><p>Two speeds</p></td>
+<td><p><cite>fan_flow_fraction</cite>, <cite>fan_power_fraction</cite>, and <cite>compressor_stage</cite> for each fan speed. By default, the flow and power fractions are 0.66 and 0.4 for the first stage, and 1.0 for the second one</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>indoor_fan_curve</cite></p></td>
+<td><p><cite>False</cite></p></td>
+<td><p>Use a curve to calculate the fan power instead of fan speeds. The flow fraction is assumed to follow the load fraction</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>indoor_fan_curve_coef</cite></p></td>
+<td><p>Cubic curve</p></td>
+<td><p>Type and coefficients of the fan curve</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>minimum_fan_power_fraction</cite></p></td>
+<td><p>0.1</p></td>
+<td><p>Minimum fraction of the full fan power, when a fan curve is used</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>control_power</cite></p></td>
+<td><p>(none)</p></td>
+<td><p>Power used by the controls at each compressor stage, for instance <cite>{“1”: 0.05, “2”: 0.1}</cite></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>control_power_unit</cite></p></td>
+<td><p><cite>kW</cite></p></td>
+<td><p>Unit of <cite>control_power</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>sim_engine</cite></p></td>
+<td><p><cite>energyplus</cite></p></td>
+<td><p>Simulation engine used to select curves from the library</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>set_of_curves</cite></p></td>
+<td><p>(empty)</p></td>
+<td><p>Performance curves of the unit, if they already exist</p></td>
+</tr>
+</tbody>
+</table>
+<p>For example, a unit with a net capacity of 35 kW uses a default indoor fan power of about 1.45 kW, so its gross capacity is about 36.45 kW.</p>
+</section>
+<section id="curve-generation-inputs">
+<h2>Curve generation inputs<a class="headerlink" href="#curve-generation-inputs" title="Link to this heading"></a></h2>
+<p>These are the main inputs of <cite>generate_set_of_curves</cite>; all of them are optional.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 18.0%" />
+<col style="width: 56.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Input</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><cite>method</cite></p></td>
+<td><p><cite>best_match</cite></p></td>
+<td><p>How the initial curves are selected: <cite>best_match</cite>, <cite>nearest_neighbor</cite>, or <cite>weighted_average</cite>, see <a class="reference internal" href="Methodology.html"><span class="doc">Methodology</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>vars</cite></p></td>
+<td><p>Chillers: all curves. Unitary air conditioners: <cite>eir-f-t</cite></p></td>
+<td><p>List of the curves that can be modified to match the efficiencies</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>tol</cite></p></td>
+<td><p>0.0025</p></td>
+<td><p>Relative tolerance for the efficiencies, for instance, 0.0025 is 0.25%</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>num_nearest_neighbors</cite></p></td>
+<td><p>10</p></td>
+<td><p>Number of library equipment used by <cite>nearest_neighbor</cite></p></td>
+</tr>
+<tr class="row-even"><td><p><cite>max_gen</cite></p></td>
+<td><p>300</p></td>
+<td><p>Maximum number of generations</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>max_restart</cite></p></td>
+<td><p>(none)</p></td>
+<td><p>Number of times that the algorithm can restart when <cite>max_gen</cite> is reached</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>random_seed</cite></p></td>
+<td><p>(none)</p></td>
+<td><p>Integer used to get identical results from one run to another</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>base_curves</cite></p></td>
+<td><p>(empty)</p></td>
+<td><p>Initial curves to use instead of curves from the library</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>agg_only</cite></p></td>
+<td><p><cite>False</cite></p></td>
+<td><p>Return the initial curves without modifying them to match the efficiencies</p></td>
+</tr>
+<tr class="row-odd"><td><p><cite>export_path</cite>, <cite>export_format</cite>, <cite>export_name</cite></p></td>
+<td><p>No export, <cite>json</cite>, (blank)</p></td>
+<td><p>Folder, format (<cite>json</cite>, <cite>csv</cite>, <cite>idf</cite> for EnergyPlus, or <cite>inp</cite> for DOE-2), and name of the exported file</p></td>
+</tr>
+<tr class="row-even"><td><p><cite>export_units</cite></p></td>
+<td><p><cite>ip</cite> for <cite>inp</cite>, <cite>si</cite> for other formats</p></td>
+<td><p>Units of the exported curves: <cite>si</cite> or <cite>ip</cite>. <cite>idf</cite> files are always in SI units, and <cite>inp</cite> files in IP units</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="rated-conditions">
+<h2>Rated conditions<a class="headerlink" href="#rated-conditions" title="Link to this heading"></a></h2>
+<p>Temperatures are listed for 100%, 75%, 50%, and 25% load when they depend on the load.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Standard</p></th>
+<th class="head"><p>Equipment</p></th>
+<th class="head"><p>Evaporator side</p></th>
+<th class="head"><p>Condenser side</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>AHRI 550/590</p></td>
+<td><p>Water-cooled chiller</p></td>
+<td><p>Leaving water: 44°F</p></td>
+<td><p>Entering water: 85, 75, 65, 65°F. Leaving water at full load: 94.3°F</p></td>
+</tr>
+<tr class="row-odd"><td><p>AHRI 550/590</p></td>
+<td><p>Air-cooled chiller</p></td>
+<td><p>Leaving water: 44°F</p></td>
+<td><p>Entering air: 95, 80, 65, 55°F</p></td>
+</tr>
+<tr class="row-even"><td><p>AHRI 551/591</p></td>
+<td><p>Water-cooled chiller</p></td>
+<td><p>Leaving water: 7°C</p></td>
+<td><p>Entering water: 30, 24.5, 19, 19°C. Leaving water at full load: 35°C</p></td>
+</tr>
+<tr class="row-odd"><td><p>AHRI 551/591</p></td>
+<td><p>Air-cooled chiller</p></td>
+<td><p>Leaving water: 7°C</p></td>
+<td><p>Entering air: 35, 27, 19, 13°C</p></td>
+</tr>
+<tr class="row-even"><td><p>AHRI 340/360</p></td>
+<td><p>Air-cooled unitary air conditioner</p></td>
+<td><p>Entering air: 80°F dry-bulb, 67°F wet-bulb</p></td>
+<td><p>Entering air: 95, 81.5, 68, 65°F</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="glossary">
+<span id="id1"></span><h2>Glossary<a class="headerlink" href="#glossary" title="Link to this heading"></a></h2>
+<dl class="simple glossary">
+<dt id="term-Capacity-ratio">Capacity ratio<a class="headerlink" href="#term-Capacity-ratio" title="Link to this term"></a></dt><dd><p>Ratio of the capacity of a compressor stage to the full capacity of the unit.</p>
+</dd>
+<dt id="term-cap-f-ff">cap-f-ff<a class="headerlink" href="#term-cap-f-ff" title="Link to this term"></a></dt><dd><p>Performance curve for the capacity as a function of the flow fraction.</p>
+</dd>
+<dt id="term-cap-f-t">cap-f-t<a class="headerlink" href="#term-cap-f-t" title="Link to this term"></a></dt><dd><p>Performance curve for the capacity as a function of temperatures.</p>
+</dd>
+<dt id="term-COP">COP<a class="headerlink" href="#term-COP" title="Link to this term"></a></dt><dd><p>Coefficient of performance: cooling capacity divided by power, both in the same unit.</p>
+</dd>
+<dt id="term-ECT">ECT<a class="headerlink" href="#term-ECT" title="Link to this term"></a></dt><dd><p>Entering condenser temperature: water temperature for water-cooled equipment, outdoor air temperature for air-cooled equipment.</p>
+</dd>
+<dt id="term-EER">EER<a class="headerlink" href="#term-EER" title="Link to this term"></a></dt><dd><p>Energy efficiency ratio: cooling capacity in Btu/h divided by power in W. An EER is 3.412 times the COP.</p>
+</dd>
+<dt id="term-EIR">EIR<a class="headerlink" href="#term-EIR" title="Link to this term"></a></dt><dd><p>Energy input ratio, the inverse of the COP.</p>
+</dd>
+<dt id="term-eir-f-ff">eir-f-ff<a class="headerlink" href="#term-eir-f-ff" title="Link to this term"></a></dt><dd><p>Performance curve for the EIR as a function of the flow fraction.</p>
+</dd>
+<dt id="term-eir-f-plr">eir-f-plr<a class="headerlink" href="#term-eir-f-plr" title="Link to this term"></a></dt><dd><p>Performance curve for the EIR as a function of the part load ratio.</p>
+</dd>
+<dt id="term-eir-f-t">eir-f-t<a class="headerlink" href="#term-eir-f-t" title="Link to this term"></a></dt><dd><p>Performance curve for the EIR as a function of temperatures.</p>
+</dd>
+<dt id="term-Flow-fraction">Flow fraction<a class="headerlink" href="#term-Flow-fraction" title="Link to this term"></a></dt><dd><p>Ratio of the air flow rate to the full air flow rate.</p>
+</dd>
+<dt id="term-Full-load-efficiency">Full load efficiency<a class="headerlink" href="#term-Full-load-efficiency" title="Link to this term"></a></dt><dd><p>Efficiency of the equipment at 100% load and rated conditions.</p>
+</dd>
+<dt id="term-Gross-capacity">Gross capacity<a class="headerlink" href="#term-Gross-capacity" title="Link to this term"></a></dt><dd><p>Cooling capacity of the coil of a unitary air conditioner, before the heat from the indoor fan is subtracted.</p>
+</dd>
+<dt id="term-IEER">IEER<a class="headerlink" href="#term-IEER" title="Link to this term"></a></dt><dd><p>Integrated energy efficiency ratio, the part load metric for unitary air conditioners: 2%, 61.7%, 23.8%, and 12.5% of the efficiencies at 100%, 75%, 50%, and 25% load.</p>
+</dd>
+<dt id="term-IPLV">IPLV<a class="headerlink" href="#term-IPLV" title="Link to this term"></a></dt><dd><p>Integrated part load value, the part load metric for chillers, a weighted average of the efficiencies at 100%, 75%, 50%, and 25% load.</p>
+</dd>
+<dt id="term-LCT">LCT<a class="headerlink" href="#term-LCT" title="Link to this term"></a></dt><dd><p>Leaving condenser temperature.</p>
+</dd>
+<dt id="term-LWT">LWT<a class="headerlink" href="#term-LWT" title="Link to this term"></a></dt><dd><p>Leaving chilled water temperature.</p>
+</dd>
+<dt id="term-Net-capacity">Net capacity<a class="headerlink" href="#term-Net-capacity" title="Link to this term"></a></dt><dd><p>Gross capacity minus the indoor fan power: cooling provided by the unit to the space and ventilation air.</p>
+</dd>
+<dt id="term-Net-efficiency">Net efficiency<a class="headerlink" href="#term-Net-efficiency" title="Link to this term"></a></dt><dd><p>Efficiency based on the net capacity and the total power of the unit, including the indoor fan.</p>
+</dd>
+<dt id="term-Part-load-efficiency">Part load efficiency<a class="headerlink" href="#term-Part-load-efficiency" title="Link to this term"></a></dt><dd><p>Weighted efficiency of the equipment at several loads: IPLV or IEER.</p>
+</dd>
+<dt id="term-PLF">PLF<a class="headerlink" href="#term-PLF" title="Link to this term"></a></dt><dd><p>Part load fraction, which accounts for the efficiency losses due to cycling.</p>
+</dd>
+<dt id="term-plf-f-plr">plf-f-plr<a class="headerlink" href="#term-plf-f-plr" title="Link to this term"></a></dt><dd><p>Performance curve for the part load fraction as a function of the part load ratio.</p>
+</dd>
+<dt id="term-PLR">PLR<a class="headerlink" href="#term-PLR" title="Link to this term"></a></dt><dd><p>Part load ratio: ratio of the load to the available capacity of the equipment.</p>
+</dd>
+<dt id="term-Rated-conditions">Rated conditions<a class="headerlink" href="#term-Rated-conditions" title="Link to this term"></a></dt><dd><p>Operating conditions defined by a rating standard, at which the capacity and full load efficiency are specified.</p>
+</dd>
+<dt id="term-Reference-conditions">Reference conditions<a class="headerlink" href="#term-Reference-conditions" title="Link to this term"></a></dt><dd><p>Operating conditions at which the output of the performance curves is 1.0.</p>
+</dd>
+</dl>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Medium%20to%20Large%20Unitary%20Air%20Conditioners.html" class="btn btn-neutral float-left" title="Medium to Large Unitary Air Conditioners" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Quickstart%20Guide.html" class="btn btn-neutral float-right" title="Quickstart Guide" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020, Pacific Northwest National Laboratory.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

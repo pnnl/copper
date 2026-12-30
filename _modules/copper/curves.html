@@ -1,0 +1,1331 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>copper.curves &mdash; Copper 0.3.2 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=deb906d1" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=71d9d8e6"></script>
+      <script src="../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #B87333" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            Copper
+              <img src="../../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../Introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Methodology.html">Methodology</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Equipment.html">Equipment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Inputs%20and%20Assumptions.html">Inputs and Assumptions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Quickstart%20Guide.html">Quickstart Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Additional%20Examples.html">Additional Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Applications.html">Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Code%20Documentation.html">Code Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../License.html">License</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../Acknowledgement.html">Acknowledgement</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #B87333" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Copper</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">copper.curves</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for copper.curves</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""</span>
+<span class="sd">curves.py</span>
+<span class="sd">====================================</span>
+<span class="sd">The curves module of Copper handles all operations and manipulation related to curves, set of curves, and sets of curves.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">copy</span><span class="o">,</span><span class="w"> </span><span class="nn">warnings</span><span class="o">,</span><span class="w"> </span><span class="nn">json</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="n">action</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="ne">FutureWarning</span><span class="p">)</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">statsmodels.api</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sm</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">statistics</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">copper.constants</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">CURVE_TERMS</span><span class="p">,</span>
+    <span class="n">DOE2_CURVE_TYPES</span><span class="p">,</span>
+    <span class="n">DOE2_MAX_NAME_LENGTH</span><span class="p">,</span>
+    <span class="n">EXPORT_UNITS</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">copper.units</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+
+
+<div class="viewcode-block" id="SetsofCurves">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">SetsofCurves</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eqp</span><span class="p">,</span> <span class="n">sets</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span> <span class="o">=</span> <span class="n">eqp</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">eqp_type</span> <span class="o">=</span> <span class="n">eqp</span><span class="o">.</span><span class="n">type</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span> <span class="o">=</span> <span class="n">sets</span>
+
+<div class="viewcode-block" id="SetsofCurves.get_aggregated_set_of_curves">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.get_aggregated_set_of_curves">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_aggregated_set_of_curves</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"weighted_average"</span><span class="p">,</span> <span class="n">N</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ranges</span><span class="o">=</span><span class="p">{},</span> <span class="n">misc_attr</span><span class="o">=</span><span class="p">{}</span>
+    <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Determine sets of curves based on aggregation.</span>
+
+<span class="sd">        :param str method: Type of aggregation, currently supported: 'average', 'median', 'weighted_average', and 'NN_weighted_average' as in nearest neighbor weighted average.</span>
+<span class="sd">        :param int N: Number of neighbor used to the aggregation, only used when the method is 'NN_weighted_average'.</span>
+<span class="sd">        :param dict ranges: Dictionary that defines the ranges of values for each independent variable used to calculate aggregated dependent variable values.</span>
+<span class="sd">        :param dict misc_attr: Dictionary that provides values for the aggregated set of curves.</span>
+<span class="sd">        :return: Aggregated set of curves</span>
+<span class="sd">        :rtype: SetofCurves</span>
+
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"No matching curve sets available for </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">eqp_type</span><span class="si">}</span><span class="s2"> aggregation. "</span>
+                <span class="s2">"Check the equipment filters and available library entries."</span>
+            <span class="p">)</span>
+
+        <span class="c1"># Check that all curves are/have:</span>
+        <span class="c1"># - the same output variables</span>
+        <span class="c1"># - of the same type</span>
+        <span class="c1"># - defined for the same type of units</span>
+
+        <span class="s2">"first entry -&gt; refsetofcurves"</span>
+        <span class="n">ref_setofcurves</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">list_to_dict</span><span class="p">()</span>
+        <span class="n">avail_types</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">set_of_curves</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">set</span><span class="p">(</span><span class="n">ref_setofcurves</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span> <span class="o">!=</span> <span class="n">set_of_curves</span><span class="o">.</span><span class="n">list_to_dict</span><span class="p">()</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="s2">"The output variables in each set of curves are not consistently the same, aggregated set of curves cannot currently be determined."</span>
+                <span class="p">)</span>
+            <span class="c1"># Retrieve type curve types used for each output variables</span>
+            <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">set_of_curves</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">out_var</span> <span class="ow">in</span> <span class="n">avail_types</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                    <span class="n">avail_types</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">type</span><span class="p">)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">avail_types</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">type</span><span class="p">]</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">c</span><span class="o">.</span><span class="n">out_var</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">ranges</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="s2">"Ranges provided do not cover some of the output variables. Ranges: </span><span class="si">{}</span><span class="s2">, output variables not found in ranges </span><span class="si">{}</span><span class="s2">."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                            <span class="nb">list</span><span class="p">(</span><span class="n">ranges</span><span class="o">.</span><span class="n">keys</span><span class="p">()),</span> <span class="n">c</span><span class="o">.</span><span class="n">out_var</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+                <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">units</span> <span class="o">!=</span> <span class="n">ref_setofcurves</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span><span class="o">.</span><span class="n">units</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="s2">"Curve unit mismatch, aggregated set of curves cannot currently be determined."</span>
+                    <span class="p">)</span>
+
+        <span class="n">input_values</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="c1"># Determine values of independent variables using the user-specified ranges</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="n">input_values</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">vars_rng</span> <span class="ow">in</span> <span class="n">ranges</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">][</span><span class="s2">"vars_range"</span><span class="p">]:</span>
+                <span class="n">min_val</span><span class="p">,</span> <span class="n">max_val</span> <span class="o">=</span> <span class="n">vars_rng</span>
+                <span class="n">input_values</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">min_val</span><span class="p">,</span> <span class="n">max_val</span><span class="p">,</span> <span class="mi">20</span><span class="p">))</span>
+            <span class="c1"># Add 0s for second independent variables for univariate curves</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">input_values</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">])</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">input_values</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mi">20</span><span class="p">))</span>
+
+        <span class="n">output_values</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="c1"># Calculate values of dependent variables using the user-specified ranges</span>
+        <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">set_of_curves</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">set_of_curves</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="s2">"normalization"</span> <span class="ow">in</span> <span class="n">ranges</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                        <span class="s2">"Normalization point not provided, the curve cannot be created."</span>
+                    <span class="p">)</span>
+
+                <span class="n">c</span><span class="o">.</span><span class="n">ref_x</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">ref_y</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">get_curve_ref_values</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+
+                <span class="n">norm</span> <span class="o">=</span> <span class="n">ranges</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">][</span><span class="s2">"normalization"</span><span class="p">]</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">norm</span><span class="p">,</span> <span class="nb">float</span><span class="p">):</span>
+                    <span class="n">ref_x</span> <span class="o">=</span> <span class="n">norm</span>
+                    <span class="n">ref_y</span> <span class="o">=</span> <span class="mi">0</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">ref_x</span><span class="p">,</span> <span class="n">ref_y</span> <span class="o">=</span> <span class="n">norm</span>
+
+                <span class="n">output_value</span> <span class="o">=</span> <span class="p">[</span>
+                    <span class="n">c</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+                    <span class="o">*</span> <span class="n">c</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">ref_x</span><span class="p">,</span> <span class="n">ref_y</span><span class="p">)</span>
+                    <span class="o">/</span> <span class="n">c</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">ref_x</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">ref_y</span><span class="p">)</span>
+                    <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span>
+                        <span class="n">itertools</span><span class="o">.</span><span class="n">product</span><span class="p">(</span>
+                            <span class="n">input_values</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">input_values</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+                <span class="p">]</span>
+                <span class="c1"># Curves for different speeds are aggregated separately. Values are associated</span>
+                <span class="c1"># with the index of the set of curves they come from</span>
+                <span class="n">output_values</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">speed</span><span class="p">)),</span> <span class="p">{})[</span>
+                    <span class="n">idx</span>
+                <span class="p">]</span> <span class="o">=</span> <span class="n">output_value</span>
+
+        <span class="c1"># Create new set of curves and assign its attributes based on user defined inputs</span>
+        <span class="n">agg_set_of_curves</span> <span class="o">=</span> <span class="n">SetofCurves</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">att</span><span class="p">,</span> <span class="n">att_val</span> <span class="ow">in</span> <span class="n">misc_attr</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="n">agg_set_of_curves</span><span class="p">,</span> <span class="n">att</span><span class="p">,</span> <span class="n">att_val</span><span class="p">)</span>
+
+        <span class="c1"># Determine aggregated values for dependent variables</span>
+        <span class="k">for</span> <span class="p">(</span><span class="n">var</span><span class="p">,</span> <span class="n">speed</span><span class="p">),</span> <span class="n">vals</span> <span class="ow">in</span> <span class="n">output_values</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"average"</span><span class="p">:</span>
+                <span class="n">y_s</span> <span class="o">=</span> <span class="p">[</span><span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">vals</span><span class="o">.</span><span class="n">values</span><span class="p">())))]</span>
+            <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"median"</span><span class="p">:</span>
+                <span class="n">y_s</span> <span class="o">=</span> <span class="p">[</span><span class="nb">list</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">statistics</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">vals</span><span class="o">.</span><span class="n">values</span><span class="p">())))]</span>
+            <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"weighted_average"</span><span class="p">:</span>
+                <span class="n">df</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">nearest_neighbor_sort</span><span class="p">(</span><span class="n">target_attr</span><span class="o">=</span><span class="n">misc_attr</span><span class="p">)</span>
+                <span class="n">y_s</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">calc_weighted_average</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">],</span> <span class="n">vals</span><span class="p">)]</span>
+            <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"NN_weighted_average"</span><span class="p">:</span>
+                <span class="c1"># first make sure that the user has specified to pick N values</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="k">assert</span> <span class="n">N</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="k">except</span> <span class="ne">AssertionError</span><span class="p">:</span>
+                    <span class="n">logging</span><span class="o">.</span><span class="n">critical</span><span class="p">(</span><span class="s2">"Need to specify number of nearest neighbors N"</span><span class="p">)</span>
+                <span class="n">df</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">nearest_neighbor_sort</span><span class="p">(</span><span class="n">target_attr</span><span class="o">=</span><span class="n">misc_attr</span><span class="p">,</span> <span class="n">N</span><span class="o">=</span><span class="n">N</span><span class="p">)</span>
+                <span class="n">y_s</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">calc_weighted_average</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">],</span> <span class="n">vals</span><span class="p">)]</span>
+
+            <span class="n">data</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
+                <span class="p">[</span>
+                    <span class="nb">list</span><span class="p">(</span><span class="n">xs</span> <span class="o">+</span> <span class="p">(</span><span class="n">y</span><span class="p">,))</span>
+                    <span class="k">for</span> <span class="n">xs</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span>
+                        <span class="nb">list</span><span class="p">(</span>
+                            <span class="n">itertools</span><span class="o">.</span><span class="n">product</span><span class="p">(</span>
+                                <span class="n">input_values</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">input_values</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+                            <span class="p">)</span>
+                        <span class="p">),</span>
+                        <span class="n">y_s</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                    <span class="p">)</span>
+                <span class="p">]</span>
+            <span class="p">)</span>
+            <span class="n">data</span><span class="o">.</span><span class="n">columns</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"X1"</span><span class="p">,</span> <span class="s2">"X2"</span><span class="p">,</span> <span class="s2">"Y"</span><span class="p">]</span>
+            <span class="c1"># Univariate curves are evaluated several times at the same points, only keep one</span>
+            <span class="c1"># value per point. The outputs are not compared because they can be slightly</span>
+            <span class="c1"># different (floating-point rounding), which depends on the processor</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">drop_duplicates</span><span class="p">(</span><span class="n">subset</span><span class="o">=</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">,</span> <span class="s2">"X2"</span><span class="p">])</span>
+
+            <span class="c1"># Create new curve</span>
+            <span class="n">new_curve</span> <span class="o">=</span> <span class="n">Curve</span><span class="p">(</span><span class="n">eqp</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="p">,</span> <span class="n">c_type</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>  <span class="c1"># curve type is set later on</span>
+
+            <span class="c1"># Assign curve attributes, assume no min/max</span>
+            <span class="c1"># TODO: Allow min/max to be passed by user</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">out_var</span> <span class="o">=</span> <span class="n">var</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">speed</span> <span class="o">=</span> <span class="n">speed</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">units</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">curves</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">units</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">x_min</span> <span class="o">=</span> <span class="o">-</span><span class="mi">999</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">y_min</span> <span class="o">=</span> <span class="o">-</span><span class="mi">999</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">x_max</span> <span class="o">=</span> <span class="mi">999</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">y_max</span> <span class="o">=</span> <span class="mi">999</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">out_min</span> <span class="o">=</span> <span class="o">-</span><span class="mi">999</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">out_max</span> <span class="o">=</span> <span class="mi">999</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="s2">"normalization"</span> <span class="ow">in</span> <span class="n">ranges</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="s2">"Normalization point not provided, the curve cannot be created."</span>
+                <span class="p">)</span>
+            <span class="n">norm</span> <span class="o">=</span> <span class="n">ranges</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"normalization"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">norm</span><span class="p">,</span> <span class="nb">float</span><span class="p">):</span>
+                <span class="n">ref_x</span> <span class="o">=</span> <span class="n">norm</span>
+                <span class="n">ref_y</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">ref_x</span><span class="p">,</span> <span class="n">ref_y</span> <span class="o">=</span> <span class="n">norm</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">ref_x</span> <span class="o">=</span> <span class="n">ref_x</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">ref_y</span> <span class="o">=</span> <span class="n">ref_y</span>
+
+            <span class="c1"># Find curves coefficients</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">regression</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">avail_types</span><span class="p">[</span><span class="n">new_curve</span><span class="o">.</span><span class="n">out_var</span><span class="p">])))</span>
+
+            <span class="c1"># Normalize curve to reference point</span>
+            <span class="n">new_curve</span><span class="o">.</span><span class="n">normalized</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">ref_x</span><span class="p">,</span> <span class="n">ref_y</span><span class="p">)</span>
+
+            <span class="n">agg_set_of_curves</span><span class="o">.</span><span class="n">curves</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">new_curve</span><span class="p">)</span>
+
+        <span class="c1"># Update the reference data specific to the equipment (e.g., condenser flow rate)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">update_curves_ref_data</span><span class="p">(</span><span class="n">agg_set_of_curves</span><span class="o">.</span><span class="n">curves</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">agg_set_of_curves</span></div>
+
+
+<div class="viewcode-block" id="SetsofCurves.calc_weighted_average">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.calc_weighted_average">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calc_weighted_average</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">vals</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Calculate the weighted average of the outputs of curves. Sets of curves without outputs, i.e., without curve for a specific speed, are not considered.</span>
+
+<span class="sd">        :param pandas.Series scores: Score of the selected sets of curves, the index should be the index of the sets of curves</span>
+<span class="sd">        :param dict vals: Curve outputs for each set of curves, the keys should be the index of the sets of curves</span>
+<span class="sd">        :return: Weighted average of the curve outputs</span>
+<span class="sd">        :rtype: list</span>
+
+<span class="sd">        """</span>
+        <span class="n">scores</span> <span class="o">=</span> <span class="n">scores</span><span class="p">[[</span><span class="n">idx</span> <span class="ow">in</span> <span class="n">vals</span> <span class="k">for</span> <span class="n">idx</span> <span class="ow">in</span> <span class="n">scores</span><span class="o">.</span><span class="n">index</span><span class="p">]]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">scores</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"None of the selected sets of curves have a curve for one of the speeds."</span>
+            <span class="p">)</span>
+        <span class="n">weights</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">values</span> <span class="o">/</span> <span class="n">scores</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">weights</span><span class="p">,</span> <span class="p">[</span><span class="n">vals</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="k">for</span> <span class="n">idx</span> <span class="ow">in</span> <span class="n">scores</span><span class="o">.</span><span class="n">index</span><span class="p">])</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span></div>
+
+
+<div class="viewcode-block" id="SetsofCurves.nearest_neighbor_sort">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.nearest_neighbor_sort">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">nearest_neighbor_sort</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target_attr</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="nb">vars</span><span class="o">=</span><span class="p">[],</span> <span class="n">N</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""This function performs the weighted average and the nearest neighbor approach.</span>
+
+<span class="sd">        :param dict target_attr: Target attributes we want to match, efficiencies should be expressed in COP</span>
+<span class="sd">        :param list vars: The variables we want to use to compute our l2 score. note COP will be added</span>
+<span class="sd">        :param int N: Indicates the number of nearest neighbors to consider. N=None for weighted_average</span>
+<span class="sd">        :param pandas.DataFrame df: Pandas DataFrame with selected chiller names and the associated weightings</span>
+<span class="sd">        :return: Index of set_of_curve that should be the closest fit</span>
+<span class="sd">        :rtype: int</span>
+
+<span class="sd">        """</span>
+
+        <span class="c1"># Get default variable if not specified</span>
+        <span class="k">if</span> <span class="nb">vars</span> <span class="o">==</span> <span class="p">[]:</span>
+            <span class="nb">vars</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">get_ref_vars_for_aggregation</span><span class="p">()</span>
+
+        <span class="k">if</span> <span class="n">target_attr</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"target_attr cannot be None. Enter valid attributes"</span><span class="p">)</span>
+
+        <span class="n">vars_not_in_dict</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">check_vars_in_dictionary</span><span class="p">(</span>
+            <span class="nb">vars</span><span class="o">=</span><span class="nb">vars</span><span class="p">,</span> <span class="n">target_attr</span><span class="o">=</span><span class="n">target_attr</span>
+        <span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">assert</span> <span class="ow">not</span> <span class="n">vars_not_in_dict</span>
+        <span class="k">except</span> <span class="ne">AssertionError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="n">err</span><span class="o">.</span><span class="n">args</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"The following variables not in equipment library: "</span><span class="p">,</span>
+                <span class="n">vars_not_in_dict</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">raise</span>
+
+        <span class="n">df_list</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="k">if</span> <span class="n">target_attr</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"Enter valid attributes. Returning Empty DataFrame"</span><span class="p">)</span>
+            <span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span>
+            <span class="n">best_idx</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">setofcurve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">sets_of_curves</span><span class="p">:</span>
+                <span class="n">data</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">setofcurve</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">:</span>
+                    <span class="n">value</span> <span class="o">=</span> <span class="n">setofcurve</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="vm">__dict__</span><span class="p">[</span><span class="n">var</span><span class="p">]</span>
+                    <span class="c1"># Target efficiencies are expressed in COP</span>
+                    <span class="k">if</span> <span class="n">var</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"full_eff"</span><span class="p">,</span> <span class="s2">"part_eff"</span><span class="p">]</span> <span class="ow">and</span> <span class="n">value</span><span class="p">:</span>
+                        <span class="n">unit</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">setofcurve</span><span class="o">.</span><span class="n">eqp</span><span class="p">,</span> <span class="n">var</span> <span class="o">+</span> <span class="s2">"_unit"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+                        <span class="n">value</span> <span class="o">=</span> <span class="n">Units</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">unit</span><span class="p">)</span><span class="o">.</span><span class="n">conversion</span><span class="p">(</span><span class="s2">"cop"</span><span class="p">)</span>
+                    <span class="n">data</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">value</span><span class="p">]</span>
+                <span class="n">df_list</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
+            <span class="c1"># The index of the data frame is the index of the sets of curves, it should be</span>
+            <span class="c1"># maintained when data is removed or sorted</span>
+            <span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">df_list</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+            <span class="c1"># check if there is only a single curve.</span>
+            <span class="c1"># in that case, we select that curve, even if there are NaN values</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="o">.</span><span class="n">dropna</span><span class="p">())</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">:</span>
+                    <span class="n">df</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="o">=</span> <span class="n">target_attr</span><span class="p">[</span><span class="n">var</span><span class="p">]</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">dropna</span><span class="p">()</span>
+            <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
+
+            <span class="k">if</span> <span class="n">N</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="p">,</span> <span class="n">best_idx</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">normalize_vars</span><span class="p">(</span>
+                    <span class="n">df</span><span class="o">=</span><span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="o">=</span><span class="n">target_attr</span><span class="p">,</span> <span class="n">N</span><span class="o">=</span><span class="n">N</span><span class="p">,</span> <span class="nb">vars</span><span class="o">=</span><span class="nb">vars</span>
+                <span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="p">,</span> <span class="n">best_idx</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">normalize_vars</span><span class="p">(</span>
+                    <span class="n">df</span><span class="o">=</span><span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="o">=</span><span class="n">target_attr</span><span class="p">,</span> <span class="nb">vars</span><span class="o">=</span><span class="nb">vars</span>
+                <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">df</span><span class="p">,</span> <span class="n">best_idx</span></div>
+
+
+<div class="viewcode-block" id="SetsofCurves.normalize_vars">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.normalize_vars">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">normalize_vars</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">df</span><span class="p">,</span>
+        <span class="n">target_attr</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="nb">vars</span><span class="o">=</span><span class="p">[</span><span class="s2">"ref_cap"</span><span class="p">,</span> <span class="s2">"full_eff"</span><span class="p">],</span>
+        <span class="n">epsilon</span><span class="o">=</span><span class="mf">0.00001</span><span class="p">,</span>
+        <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">N</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Normalize curve outputs.</span>
+
+<span class="sd">        :param pandas.DataFrame df: Input DataFrame containing the variable inputs</span>
+<span class="sd">        :param dict target_attr: Reference targets with respect to which l2 score needs to computed</span>
+<span class="sd">        :param list vars: List of strings for variables we want to normalize</span>
+<span class="sd">        :param list weights: Weights associated with each variable in vars</span>
+<span class="sd">        :param int N: Number of nearest neighbors. It should be none unless method is 'NN_weighted_average'</span>
+<span class="sd">        :return: DataFrame with added columns with normalized variables, dict with added normalized values of var in vars, index of the best curve</span>
+<span class="sd">        :rtype: list</span>
+
+<span class="sd">        """</span>
+
+        <span class="k">if</span> <span class="n">weights</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">weights</span> <span class="o">=</span> <span class="p">[(</span><span class="mf">1.0</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="nb">vars</span><span class="p">)</span> <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">]</span>
+
+        <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">:</span>
+            <span class="n">var_name</span> <span class="o">=</span> <span class="n">var</span> <span class="o">+</span> <span class="s2">"_norm"</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">df</span><span class="p">[</span><span class="n">var_name</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">df</span><span class="p">[</span><span class="n">var_name</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span> <span class="o">/</span> <span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">std</span><span class="p">()</span> <span class="o">+</span> <span class="n">epsilon</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="n">target_attr</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">target_attr</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="n">target_attr</span><span class="p">[</span><span class="n">var_name</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">target_attr</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span> <span class="o">/</span> <span class="p">(</span>
+                    <span class="n">df</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">std</span><span class="p">()</span> <span class="o">+</span> <span class="n">epsilon</span>
+                <span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                    <span class="s2">"Please enter valid target_attr. Also the variable name must be in dictionary"</span>
+                <span class="p">)</span>
+                <span class="n">target_attr</span><span class="p">[</span><span class="n">var_name</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+        <span class="c1"># compute the l2 norm</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">l2_norm</span><span class="p">(</span><span class="n">df</span><span class="o">=</span><span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="o">=</span><span class="n">target_attr</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">weights</span><span class="p">,</span> <span class="nb">vars</span><span class="o">=</span><span class="nb">vars</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="k">elif</span> <span class="n">N</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">]</span> <span class="o">=</span> <span class="n">x</span>
+            <span class="c1"># first sort and pick top N candidate</span>
+            <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="s2">"score"</span><span class="p">,</span> <span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:</span><span class="n">N</span><span class="p">]</span>
+            <span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">])</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+
+        <span class="n">best_curve_idx</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"score"</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">)]</span>
+
+        <span class="k">return</span> <span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="p">,</span> <span class="n">best_curve_idx</span></div>
+
+
+<div class="viewcode-block" id="SetsofCurves.l2_norm">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.l2_norm">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">l2_norm</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">df</span><span class="p">,</span> <span class="n">target_attr</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="nb">vars</span><span class="o">=</span><span class="p">[</span><span class="s2">"full_eff"</span><span class="p">,</span> <span class="s2">"ref_cap"</span><span class="p">]):</span>
+<span class="w">        </span><span class="sd">"""Perform L2 normalization.</span>
+
+<span class="sd">        :param pandas.DataFrame df: DataFrame containing the attributes of different equipment for a given equipment type</span>
+<span class="sd">        :param dict target_attr: Target equipment attribute</span>
+<span class="sd">        :param list weights: List of weights, must have the same dimensions as vars</span>
+<span class="sd">        :param list vars: List of string containing variable names to compute the L2 normalization</span>
+<span class="sd">        :return: L2 scores (same size as df)</span>
+<span class="sd">        :rtype: numpy.array</span>
+
+<span class="sd">        """</span>
+
+        <span class="n">norm_vars</span> <span class="o">=</span> <span class="p">[</span><span class="n">var</span> <span class="o">+</span> <span class="s2">"_norm"</span> <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">]</span>
+        <span class="n">ref_data</span> <span class="o">=</span> <span class="p">[</span><span class="n">target_attr</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">norm_vars</span><span class="p">]</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="n">norm_vars</span><span class="p">]</span><span class="o">.</span><span class="n">values</span>
+        <span class="n">Y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">matmul</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">((</span><span class="n">data</span> <span class="o">-</span> <span class="n">ref_data</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">),</span> <span class="n">weights</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">Y</span></div>
+
+
+<div class="viewcode-block" id="SetsofCurves.softmax">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.softmax">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">softmax</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Softmax function.</span>
+
+<span class="sd">        :param float x: Convert distances to scores/weights using the softmax function</span>
+<span class="sd">        :return: Result of the softmax function</span>
+<span class="sd">        :rtype: float</span>
+
+<span class="sd">        """</span>
+        <span class="c1"># Subtracting the maximum does not change the result but avoids dividing by 0 when all</span>
+        <span class="c1"># the distances are large</span>
+        <span class="n">exp_x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">x</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">exp_x</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">exp_x</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="SetsofCurves.check_vars_in_dictionary">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetsofCurves.check_vars_in_dictionary">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_vars_in_dictionary</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">vars</span><span class="p">,</span> <span class="n">target_attr</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Function to check that the vars specified by the user exists in 'target_attr'.</span>
+
+<span class="sd">        :param list vars: Variable to calculate weights with, as specified by the user</span>
+<span class="sd">        :param list target_attr: Target attributes</span>
+<span class="sd">        :return: List of variables not in 'target_attr'</span>
+<span class="sd">        :rtype: list</span>
+
+<span class="sd">        """</span>
+        <span class="n">not_in_dict</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">var</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">target_attr</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="n">not_in_dict</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">var</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">not_in_dict</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="SetofCurves">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">SetofCurves</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">curves</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span> <span class="o">=</span> <span class="s2">""</span>
+
+<div class="viewcode-block" id="SetofCurves.copy_curves">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.copy_curves">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">copy_curves</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Copy the set of curves. The curves are copied but the equipment that they are associated with is not, which is much faster than a deep copy.</span>
+
+<span class="sd">        :return: Copy of the set of curves</span>
+<span class="sd">        :rtype: SetofCurves</span>
+
+<span class="sd">        """</span>
+        <span class="n">new_set_of_curves</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="n">new_set_of_curves</span><span class="o">.</span><span class="n">curves</span> <span class="o">=</span> <span class="p">[</span><span class="n">copy</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">curve</span><span class="p">)</span> <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">new_set_of_curves</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.normalize_at_rated_conditions">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.normalize_at_rated_conditions">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">normalize_at_rated_conditions</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eqp</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Express the curves relative to the performance at the rated conditions of an equipment. All curves are scaled so their output is 1.0 at these conditions, their shape remains the same.</span>
+
+<span class="sd">        The reference capacity and efficiency associated with the original curves do not apply to the scaled curves, see `get_rated_modifiers`.</span>
+
+<span class="sd">        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)</span>
+
+<span class="sd">        """</span>
+        <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="n">ref_output</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">get_out_reference</span><span class="p">(</span><span class="n">eqp</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">ref_output</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"The </span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="si">}</span><span class="s2"> curve of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> cannot be normalized, its output at rated conditions is </span><span class="si">{</span><span class="n">ref_output</span><span class="si">}</span><span class="s2">."</span>
+                <span class="p">)</span>
+            <span class="n">out_max</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_max</span>
+            <span class="n">curve</span><span class="o">.</span><span class="n">scale</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">ref_output</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_var</span> <span class="o">==</span> <span class="s2">"eir-f-plr"</span> <span class="ow">and</span> <span class="n">out_max</span> <span class="o">==</span> <span class="mf">1.0</span><span class="p">:</span>
+                <span class="c1"># The output cannot be higher than at full load, this also applies to the</span>
+                <span class="c1"># scaled curve</span>
+                <span class="n">curve</span><span class="o">.</span><span class="n">out_max</span> <span class="o">=</span> <span class="n">out_max</span>
+            <span class="n">curve</span><span class="o">.</span><span class="n">ref_x</span><span class="p">,</span> <span class="n">curve</span><span class="o">.</span><span class="n">ref_y</span> <span class="o">=</span> <span class="n">eqp</span><span class="o">.</span><span class="n">get_ref_values</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.get_rated_modifiers">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.get_rated_modifiers">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_rated_modifiers</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eqp</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Get the capacity and EIR modifiers of the set of curves at the rated conditions of an equipment. The curves for the highest speed are used.</span>
+
+<span class="sd">        :param eqp: Instance of the equipment in Copper (e.g. copper.chiller.Chiller)</span>
+<span class="sd">        :return: Capacity modifier and EIR modifier</span>
+<span class="sd">        :rtype: tuple</span>
+
+<span class="sd">        """</span>
+        <span class="n">high_speed</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">speed</span><span class="p">)</span> <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">)</span>
+        <span class="n">cap_modifier</span><span class="p">,</span> <span class="n">eir_modifier</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span>
+        <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">int</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">speed</span><span class="p">)</span> <span class="o">==</span> <span class="n">high_speed</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"cap-"</span><span class="p">):</span>
+                    <span class="n">cap_modifier</span> <span class="o">*=</span> <span class="n">curve</span><span class="o">.</span><span class="n">get_out_reference</span><span class="p">(</span><span class="n">eqp</span><span class="p">)</span>
+                <span class="k">elif</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"eir-"</span><span class="p">):</span>
+                    <span class="n">eir_modifier</span> <span class="o">*=</span> <span class="n">curve</span><span class="o">.</span><span class="n">get_out_reference</span><span class="p">(</span><span class="n">eqp</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">cap_modifier</span><span class="p">,</span> <span class="n">eir_modifier</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.get_data_for_plotting">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.get_data_for_plotting">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_data_for_plotting</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">curve</span><span class="p">,</span> <span class="n">norm</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Retrieve equipment specific data for plotting set of curves.</span>
+
+<span class="sd">        :param Curve curve: Copper curve object</span>
+<span class="sd">        :param bool norm: Normalize data used for plotting the curves</span>
+<span class="sd">        :return: Data to be used for plotting the curves</span>
+<span class="sd">        :rtype: list</span>
+
+<span class="sd">        """</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_var</span>
+        <span class="n">nb_vals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"nbval"</span><span class="p">]</span>
+        <span class="n">x1_min</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x1_min"</span><span class="p">]</span>
+        <span class="n">x1_max</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x1_max"</span><span class="p">]</span>
+        <span class="n">x_1_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">x1_min</span><span class="p">,</span> <span class="n">x1_max</span><span class="p">,</span> <span class="n">nb_vals</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="s2">"x2_min"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="n">x2_min</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x2_min"</span><span class="p">]</span>
+            <span class="n">x2_max</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x2_max"</span><span class="p">]</span>
+            <span class="n">x_2_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">x2_min</span><span class="p">,</span> <span class="n">x2_max</span><span class="p">,</span> <span class="n">nb_vals</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">x_2_vals</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+        <span class="n">y</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nb_vals</span><span class="p">):</span>
+            <span class="k">if</span> <span class="s2">"x2_min"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="n">norm_fac</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="n">curve</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x1_norm"</span><span class="p">],</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x2_norm"</span><span class="p">],</span>
+                    <span class="p">)</span>
+                    <span class="k">if</span> <span class="n">norm</span>
+                    <span class="k">else</span> <span class="mi">1</span>
+                <span class="p">)</span>
+                <span class="n">y_val</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">x_1_vals</span><span class="p">[</span><span class="n">v</span><span class="p">],</span> <span class="n">x_2_vals</span><span class="p">[</span><span class="n">v</span><span class="p">])</span> <span class="o">/</span> <span class="n">norm_fac</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">norm_fac</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="n">curve</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x1_norm"</span><span class="p">],</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">plotting_range</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="s2">"x1_norm"</span><span class="p">],</span>
+                    <span class="p">)</span>
+                    <span class="k">if</span> <span class="n">norm</span>
+                    <span class="k">else</span> <span class="mi">1</span>
+                <span class="p">)</span>
+                <span class="n">y_val</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">x_1_vals</span><span class="p">[</span><span class="n">v</span><span class="p">],</span> <span class="n">x_1_vals</span><span class="p">[</span><span class="n">v</span><span class="p">])</span> <span class="o">/</span> <span class="n">norm_fac</span>
+            <span class="n">y</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">y_val</span><span class="p">)</span>
+
+        <span class="n">x</span> <span class="o">=</span> <span class="n">x_1_vals</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">x_1_vals</span><span class="p">))</span> <span class="o">&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">x_2_vals</span><span class="p">))</span> <span class="k">else</span> <span class="n">x_2_vals</span>
+
+        <span class="k">return</span> <span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.plot">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.plot">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">plot</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">out_var</span><span class="o">=</span><span class="p">[],</span> <span class="n">axes</span><span class="o">=</span><span class="p">[],</span> <span class="n">norm</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"Black"</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.3</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Plot a set of curves.</span>
+
+<span class="sd">        :param list out_var: List of the output variables to plot, e.g. `eir-f-t`, `eir-f-plr`, `cap-f-t`.</span>
+<span class="sd">                               Refer to JSON files structure for other output variables</span>
+<span class="sd">        :param matplotlib.pyplot.axes axes: Matplotlib pyplot axes</span>
+<span class="sd">        :param bool norm: Normalize plot to reference values</span>
+<span class="sd">        :param str color: Set of curves color</span>
+<span class="sd">        :param float alpha: Transparency of the curves (0-1).</span>
+<span class="sd">        :return: Plotting success</span>
+<span class="sd">        :rtype: bool</span>
+
+<span class="sd">        """</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">var</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">out_var</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_var</span> <span class="o">==</span> <span class="n">var</span><span class="p">:</span>
+                    <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_data_for_plotting</span><span class="p">(</span><span class="n">curve</span><span class="p">,</span> <span class="n">norm</span><span class="p">)</span>
+                    <span class="n">axes</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">alpha</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+                    <span class="n">axes</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="n">var</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.check_export_units">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.check_export_units">[docs]</a>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_export_units</span><span class="p">(</span><span class="n">fmt</span><span class="p">,</span> <span class="n">units</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Check that curves can be exported using a specific format and units.</span>
+
+<span class="sd">        :param str fmt: Export format: `csv`, `json`, `idf`, or `inp`</span>
+<span class="sd">        :param str units: Units of the independent variables of the curves: `si` or `ip`</span>
+
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">fmt</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">EXPORT_UNITS</span><span class="p">:</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">fmt</span><span class="si">}</span><span class="s2"> is not a valid export format. Choices are </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">EXPORT_UNITS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+        <span class="k">elif</span> <span class="n">units</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">units</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">EXPORT_UNITS</span><span class="p">[</span><span class="n">fmt</span><span class="p">]:</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">units</span><span class="si">}</span><span class="s2"> is not a valid choice of units for the </span><span class="si">{</span><span class="n">fmt</span><span class="si">}</span><span class="s2"> format. Choices are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">EXPORT_UNITS</span><span class="p">[</span><span class="n">fmt</span><span class="p">])</span><span class="si">}</span><span class="s2">."</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.get_doe2_curves">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.get_doe2_curves">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_doe2_curves</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Get the DOE-2 input (`CURVE-FIT` commands) of the curves, which should be in IP units.</span>
+
+<span class="sd">        :param str name: Name of the set of curves</span>
+<span class="sd">        :return: DOE-2 input</span>
+<span class="sd">        :rtype: str</span>
+
+<span class="sd">        """</span>
+        <span class="n">commands</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">long_names</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">DOE2_CURVE_TYPES</span><span class="p">:</span>
+                <span class="n">message</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"The </span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="si">}</span><span class="s2"> curve cannot be exported to DOE-2, </span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">type</span><span class="si">}</span><span class="s2"> curves are not supported."</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+            <span class="n">curve_name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">speed</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"1"</span><span class="p">:</span>
+                <span class="n">curve_name</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">speed</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">curve_name</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">DOE2_MAX_NAME_LENGTH</span><span class="p">:</span>
+                <span class="n">long_names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">curve_name</span><span class="p">)</span>
+            <span class="n">coeffs</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">getattr</span><span class="p">(</span><span class="n">curve</span><span class="p">,</span><span class="w"> </span><span class="sa">f</span><span class="s1">'coeff</span><span class="si">{</span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span><span class="si">:</span><span class="s2">.10f</span><span class="si">}</span><span class="s2">"</span>
+                <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">CURVE_TERMS</span><span class="p">[</span><span class="n">curve</span><span class="o">.</span><span class="n">type</span><span class="p">]))</span>
+            <span class="p">]</span>
+            <span class="c1"># Three coefficients per line</span>
+            <span class="n">coeffs</span> <span class="o">=</span> <span class="p">(</span><span class="s2">",</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="s2">" "</span> <span class="o">*</span> <span class="mi">24</span><span class="p">)</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+                <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">coeffs</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span><span class="p">])</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">coeffs</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="n">commands</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s1">'"</span><span class="si">{</span><span class="n">curve_name</span><span class="si">}</span><span class="s1">" = CURVE-FIT</span><span class="se">\n</span><span class="s1">'</span>
+                <span class="sa">f</span><span class="s2">"   TYPE             = </span><span class="si">{</span><span class="n">DOE2_CURVE_TYPES</span><span class="p">[</span><span class="n">curve</span><span class="o">.</span><span class="n">type</span><span class="p">]</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="s2">"   INPUT-TYPE       = COEFFICIENTS</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="sa">f</span><span class="s2">"   COEF             = ( </span><span class="si">{</span><span class="n">coeffs</span><span class="si">}</span><span class="s2"> )</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="s2">"   ..</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">long_names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"The names of DOE-2 curves are limited to </span><span class="si">{</span><span class="n">DOE2_MAX_NAME_LENGTH</span><span class="si">}</span><span class="s2"> characters, use a shorter export name. Names that are too long: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">long_names</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">commands</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.export">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.export">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="s2">"./"</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"idf"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">units</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Export curves to simulation engine input format. The curves of the set are not modified.</span>
+
+<span class="sd">        :param str path: Path and file name, do not include the extension,</span>
+<span class="sd">                         it will be added based on the simulation engine</span>
+<span class="sd">                         of the SetofCurves object.</span>
+<span class="sd">        :param str fmt: Input format type. Currently supported: csv, json, idf (EnergyPlus), inp (DOE-2).</span>
+<span class="sd">        :param str name: Name of the set of curves.</span>
+<span class="sd">        :param str units: Units of the independent variables of the curves: `si` (deg. C) or `ip` (deg. F).</span>
+<span class="sd">                          By default, `ip` for DOE-2, and the current units of the curves for other formats.</span>
+<span class="sd">        :return: Success</span>
+<span class="sd">        :rtype: bool</span>
+
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">check_export_units</span><span class="p">(</span><span class="n">fmt</span><span class="p">,</span> <span class="n">units</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"inp"</span><span class="p">:</span>
+            <span class="n">units</span> <span class="o">=</span> <span class="s2">"ip"</span>
+        <span class="k">if</span> <span class="n">units</span> <span class="o">==</span> <span class="s2">"ip"</span><span class="p">:</span>
+            <span class="n">set_of_curves</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">copy_curves</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="n">set_of_curves</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+                <span class="n">curve</span><span class="o">.</span><span class="n">convert_coefficients_to_ip</span><span class="p">()</span>
+            <span class="n">curves</span> <span class="o">=</span> <span class="n">set_of_curves</span><span class="o">.</span><span class="n">curves</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">curves</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span>
+            <span class="k">if</span> <span class="n">units</span> <span class="o">==</span> <span class="s2">"si"</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">units</span> <span class="o">!=</span> <span class="s2">"si"</span> <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="n">curves</span><span class="p">):</span>
+                <span class="n">message</span> <span class="o">=</span> <span class="s2">"Curves in IP units cannot be exported in SI units."</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"inp"</span><span class="p">:</span>
+            <span class="n">doe2_name</span> <span class="o">=</span> <span class="n">name</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">" "</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
+            <span class="n">doe2_curves</span> <span class="o">=</span> <span class="n">set_of_curves</span><span class="o">.</span><span class="n">get_doe2_curves</span><span class="p">(</span><span class="n">doe2_name</span><span class="p">)</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">doe2_name</span><span class="si">}</span><span class="s2">.inp"</span><span class="p">),</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+                <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">doe2_curves</span><span class="p">)</span>
+            <span class="k">return</span> <span class="kc">True</span>
+
+        <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"json"</span><span class="p">:</span>
+            <span class="n">curve_export</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="n">curve_export</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">curve_export</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">for</span> <span class="n">curve</span> <span class="ow">in</span> <span class="n">curves</span><span class="p">:</span>
+            <span class="n">curve_type</span> <span class="o">=</span> <span class="n">curve</span><span class="o">.</span><span class="n">type</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="o">!=</span> <span class="s2">""</span><span class="p">:</span>
+                <span class="n">curve_name</span> <span class="o">=</span> <span class="n">name</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">curve_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">" "</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"idf"</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">curve_type</span> <span class="o">==</span> <span class="s2">"quad"</span><span class="p">:</span>
+                    <span class="n">curve_type</span> <span class="o">=</span> <span class="s2">"Curve:Quadratic"</span>
+                <span class="k">elif</span> <span class="n">curve_type</span> <span class="o">==</span> <span class="s2">"bi_quad"</span><span class="p">:</span>
+                    <span class="n">curve_type</span> <span class="o">=</span> <span class="s2">"Curve:Biquadratic"</span>
+                <span class="k">elif</span> <span class="n">curve_type</span> <span class="o">==</span> <span class="s2">"bi_cub"</span><span class="p">:</span>
+                    <span class="n">curve_type</span> <span class="o">=</span> <span class="s2">"Curve:Bicubic"</span>
+                <span class="k">elif</span> <span class="n">curve_type</span> <span class="o">==</span> <span class="s2">"cubic"</span><span class="p">:</span>
+                    <span class="n">curve_type</span> <span class="o">=</span> <span class="s2">"Curve:Cubic"</span>
+                <span class="k">elif</span> <span class="n">curve_type</span> <span class="o">==</span> <span class="s2">"linear"</span><span class="p">:</span>
+                    <span class="n">curve_type</span> <span class="o">=</span> <span class="s2">"Curve:Linear"</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="p">(</span>
+                    <span class="s2">"</span><span class="se">\n</span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve_type</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">curve_export</span><span class="p">)</span>
+                    <span class="k">else</span> <span class="s2">"</span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve_type</span><span class="p">)</span>
+                <span class="p">)</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="s2">"   </span><span class="si">{}</span><span class="s2">_</span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve_name</span><span class="p">,</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">curve</span><span class="o">.</span><span class="n">nb_coeffs</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="n">curve_export</span> <span class="o">+=</span> <span class="s2">"   </span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                        <span class="nb">getattr</span><span class="p">(</span><span class="n">curve</span><span class="p">,</span> <span class="s2">"coeff</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">i</span><span class="p">))</span>
+                    <span class="p">)</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="p">(</span>
+                    <span class="s2">"   </span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">x_min</span><span class="p">)</span> <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">x_min</span> <span class="k">else</span> <span class="s2">"   0.0,</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="p">)</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="p">(</span>
+                    <span class="s2">"   </span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">x_max</span><span class="p">)</span> <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">x_max</span> <span class="k">else</span> <span class="s2">"    ,</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="p">)</span>
+                <span class="k">if</span> <span class="p">(</span>
+                    <span class="n">curve</span><span class="o">.</span><span class="n">type</span> <span class="o">!=</span> <span class="s2">"quad"</span>
+                    <span class="ow">and</span> <span class="n">curve</span><span class="o">.</span><span class="n">type</span> <span class="o">!=</span> <span class="s2">"cubic"</span>
+                    <span class="ow">and</span> <span class="n">curve</span><span class="o">.</span><span class="n">type</span> <span class="o">!=</span> <span class="s2">"linear"</span>
+                <span class="p">):</span>
+                    <span class="n">curve_export</span> <span class="o">+=</span> <span class="p">(</span>
+                        <span class="s2">"   </span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">y_min</span><span class="p">)</span> <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">y_min</span> <span class="k">else</span> <span class="s2">"    ,</span><span class="se">\n</span><span class="s2">"</span>
+                    <span class="p">)</span>
+                    <span class="n">curve_export</span> <span class="o">+=</span> <span class="p">(</span>
+                        <span class="s2">"   </span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">y_max</span><span class="p">)</span> <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">y_max</span> <span class="k">else</span> <span class="s2">"    ,</span><span class="se">\n</span><span class="s2">"</span>
+                    <span class="p">)</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="s2">"   </span><span class="si">{}</span><span class="s2">,</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_min</span> <span class="k">else</span> <span class="s2">"    ,</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="p">(</span>
+                    <span class="s2">"   </span><span class="si">{}</span><span class="s2">;</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">curve</span><span class="o">.</span><span class="n">out_max</span><span class="p">)</span> <span class="k">if</span> <span class="n">curve</span><span class="o">.</span><span class="n">out_max</span> <span class="k">else</span> <span class="s2">"    ;</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="p">)</span>
+                <span class="n">filen</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span> <span class="o">+</span> <span class="s2">"/"</span> <span class="o">+</span> <span class="n">curve_name</span> <span class="o">+</span> <span class="s2">".</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">fmt</span><span class="p">),</span> <span class="s2">"w+"</span><span class="p">)</span>
+                <span class="n">filen</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">curve_export</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"csv"</span><span class="p">:</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">curve_name</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">out_var</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">units</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">type</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">x_min</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">x_max</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">y_min</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">curve</span><span class="o">.</span><span class="n">y_max</span><span class="si">}</span><span class="s2">"</span>
+                <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">curve</span><span class="o">.</span><span class="n">nb_coeffs</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="n">curve_export</span> <span class="o">+=</span> <span class="s2">",</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">curve</span><span class="p">,</span> <span class="s2">"coeff</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">i</span><span class="p">)))</span>
+                <span class="n">curve_export</span> <span class="o">+=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">""</span><span class="p">:</span>
+                    <span class="n">filen</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span> <span class="o">+</span> <span class="s2">"/"</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">+</span> <span class="s2">".</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">fmt</span><span class="p">),</span> <span class="s2">"a+"</span><span class="p">)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">filen</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span> <span class="o">+</span> <span class="s2">"/"</span> <span class="o">+</span> <span class="n">name</span> <span class="o">+</span> <span class="s2">".</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">fmt</span><span class="p">),</span> <span class="s2">"a+"</span><span class="p">)</span>
+                <span class="n">filen</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">curve_export</span><span class="p">)</span>
+                <span class="n">curve_export</span> <span class="o">=</span> <span class="s2">""</span>
+            <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"json"</span><span class="p">:</span>
+                <span class="n">c</span> <span class="o">=</span> <span class="p">{</span><span class="n">att</span><span class="p">:</span> <span class="n">val</span> <span class="k">for</span> <span class="n">att</span><span class="p">,</span> <span class="n">val</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">(</span><span class="n">curve</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">att</span> <span class="o">!=</span> <span class="s2">"eqp"</span><span class="p">}</span>
+                <span class="n">curve_export</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="s2">"json"</span><span class="p">:</span>
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.json"</span><span class="p">),</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+                <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">curve_export</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.remove_curve">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.remove_curve">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_curve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">out_var</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Remove curve for a particular output variable from the set.</span>
+
+<span class="sd">        :param str out_var: Name of the output variable to remove from the set</span>
+
+<span class="sd">        """</span>
+        <span class="n">curves_to_del</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">out_var</span> <span class="o">==</span> <span class="n">out_var</span><span class="p">:</span>
+                <span class="n">curves_to_del</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">curves_to_del</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">c</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="SetofCurves.list_to_dict">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.SetofCurves.list_to_dict">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">list_to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Convert curves from the set from a list to a dictionary (the key being the output variable type).</span>
+
+<span class="sd">        :return: Dictionary of Copper curve objects</span>
+<span class="sd">        :rtype: dict</span>
+<span class="sd">        """</span>
+        <span class="n">curves</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">curves</span><span class="p">:</span>
+            <span class="n">curves</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">out_var</span><span class="p">]</span> <span class="o">=</span> <span class="n">c</span>
+        <span class="k">return</span> <span class="n">curves</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="Curve">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Curve</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eqp</span><span class="p">,</span> <span class="n">c_type</span><span class="p">):</span>
+        <span class="c1"># General characteristics</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span> <span class="o">=</span> <span class="n">eqp</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">=</span> <span class="n">c_type</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">units</span> <span class="o">=</span> <span class="s2">"si"</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">x_min</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">y_min</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">x_max</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">y_max</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">out_min</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">out_max</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_x</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_y</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"quad"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"cubic"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"bi_quad"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff5</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff6</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"bi_cub"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff5</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff6</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff7</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff8</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff9</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff10</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"linear"</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">speed</span> <span class="o">=</span> <span class="s2">"1"</span>
+
+        <span class="c1"># Equipment specific characteristics</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="o">.</span><span class="n">set_curve_ref_attributes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+
+<div class="viewcode-block" id="Curve.evaluate">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.evaluate">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Return the output of a curve.</span>
+
+<span class="sd">        :param float x: First curve independent variable</span>
+<span class="sd">        :param float y: Second curve independent variable</span>
+<span class="sd">        :return: Curve output</span>
+<span class="sd">        :rtype: float</span>
+
+<span class="sd">        """</span>
+        <span class="c1"># Catch nulls</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_min</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">out_min</span> <span class="o">=</span> <span class="o">-</span><span class="mi">999</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_max</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">out_max</span> <span class="o">=</span> <span class="mi">999</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">x_min</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">x_min</span> <span class="o">=</span> <span class="o">-</span><span class="mi">999</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">x_max</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">x_max</span> <span class="o">=</span> <span class="mi">999</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">y_min</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">y_min</span> <span class="o">=</span> <span class="o">-</span><span class="mi">999</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">y_max</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">y_max</span> <span class="o">=</span> <span class="mi">999</span>
+
+        <span class="n">x</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">x_min</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">x_max</span><span class="p">)</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">y_min</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">y_max</span><span class="p">)</span>
+
+        <span class="n">out</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"bi_quad"</span><span class="p">:</span>
+            <span class="n">out</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">*</span> <span class="n">x</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">2</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">*</span> <span class="n">y</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff5</span> <span class="o">*</span> <span class="n">y</span><span class="o">**</span><span class="mi">2</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff6</span> <span class="o">*</span> <span class="n">x</span> <span class="o">*</span> <span class="n">y</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"bi_cub"</span><span class="p">:</span>
+            <span class="n">out</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">*</span> <span class="n">x</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">2</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">*</span> <span class="n">y</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff5</span> <span class="o">*</span> <span class="n">y</span><span class="o">**</span><span class="mi">2</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff6</span> <span class="o">*</span> <span class="n">x</span> <span class="o">*</span> <span class="n">y</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff7</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">3</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff8</span> <span class="o">*</span> <span class="n">y</span><span class="o">**</span><span class="mi">3</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff9</span> <span class="o">*</span> <span class="n">y</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">2</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff10</span> <span class="o">*</span> <span class="n">x</span> <span class="o">*</span> <span class="n">y</span><span class="o">**</span><span class="mi">2</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"quad"</span><span class="p">:</span>
+            <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">*</span> <span class="n">x</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">2</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"cubic"</span><span class="p">:</span>
+            <span class="n">out</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">*</span> <span class="n">x</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">2</span>
+                <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">*</span> <span class="n">x</span><span class="o">**</span><span class="mi">3</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"linear"</span><span class="p">:</span>
+            <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">*</span> <span class="n">x</span>
+        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_min</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_max</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Curve.scale">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.scale">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scale</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">factor</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Multiply the output of the curve, including its limits, by a factor.</span>
+
+<span class="sd">        :param float factor: Scaling factor</span>
+
+<span class="sd">        """</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nb_coeffs</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"coeff</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">*</span> <span class="n">factor</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"out_min"</span><span class="p">,</span> <span class="s2">"out_max"</span><span class="p">]:</span>
+            <span class="n">limit</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+            <span class="c1"># +/-999 are used when there is no limit</span>
+            <span class="k">if</span> <span class="n">limit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">abs</span><span class="p">(</span><span class="n">limit</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">999</span><span class="p">:</span>
+                <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">limit</span> <span class="o">*</span> <span class="n">factor</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Curve.nb_coeffs">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.nb_coeffs">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">nb_coeffs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Find number of curve coefficients.</span>
+
+<span class="sd">        :return: Number of curve coefficients</span>
+<span class="sd">        :rtype: int</span>
+
+<span class="sd">        """</span>
+        <span class="n">ids</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+            <span class="k">if</span> <span class="s2">"coeff"</span> <span class="ow">in</span> <span class="n">key</span><span class="p">:</span>
+                <span class="n">ids</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"coeff"</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]))</span>
+        <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Curve.compute_grad">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.compute_grad">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">compute_grad</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">sign_val</span><span class="p">,</span> <span class="n">threshold</span><span class="o">=</span><span class="mf">1e-5</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Check, for a single curve, if the gradient has the sign we expect. called by check_gradients.</span>
+
+<span class="sd">        :return: Verification result</span>
+<span class="sd">        :rtype: bool</span>
+
+<span class="sd">        """</span>
+        <span class="n">grad</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">around</span><span class="p">(</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="mi">2</span>
+        <span class="p">)</span>  <span class="c1"># add a small number to get rid of very small negative values</span>
+        <span class="n">grad</span><span class="p">[</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">grad</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">threshold</span>
+        <span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>  <span class="c1"># making sure that small gradients are set to zero to avoid</span>
+        <span class="n">sign</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="n">grad</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">):</span>  <span class="c1"># all values are false</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">elif</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span>
+            <span class="n">sign</span> <span class="o">!=</span> <span class="o">-</span><span class="n">sign_val</span>
+        <span class="p">):</span>  <span class="c1"># include 0 and +1/-1 gradients. but not gradients of the opposite sign</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span></div>
+
+
+<div class="viewcode-block" id="Curve.regression">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.regression">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">regression</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">curve_types</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Find curve coefficient by running a multivariate linear regression.</span>
+
+<span class="sd">        :param pandas.DataFrame data: DataFrame object with the following columns: 'X1', 'X1^2', 'X2', 'X2^2', 'X1*X2', 'Y'</span>
+<span class="sd">        :param list curve_types: List of Copper curve types</span>
+
+<span class="sd">        """</span>
+        <span class="c1"># Global R^2</span>
+        <span class="n">r_sqr</span> <span class="o">=</span> <span class="mi">0</span>
+
+        <span class="c1"># Define expected gradient sign</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"eir-f-t"</span><span class="p">,</span> <span class="s2">"eir-f-plr"</span><span class="p">,</span> <span class="s2">"cap-f-ff"</span><span class="p">]:</span>
+            <span class="n">sign_val</span> <span class="o">=</span> <span class="o">+</span><span class="mi">1</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"cap-f-t"</span><span class="p">,</span> <span class="s2">"eir-f-ff"</span><span class="p">]:</span>
+            <span class="n">sign_val</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+
+        <span class="c1"># Drop duplicate entries</span>
+        <span class="n">data</span><span class="o">.</span><span class="n">drop_duplicates</span><span class="p">(</span><span class="n">inplace</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="s2">"linear"</span> <span class="ow">in</span> <span class="n">curve_types</span><span class="p">:</span>
+            <span class="c1"># Prepare data for model</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">data</span><span class="p">[[</span><span class="s2">"X1"</span><span class="p">]]</span>
+            <span class="n">y</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Y"</span><span class="p">]</span>
+
+            <span class="c1"># OLS regression</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">add_constant</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+            <span class="n">model</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">OLS</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">()</span>
+            <span class="n">reg_r_sqr</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">rsquared</span>
+
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&gt;</span> <span class="n">r_sqr</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">=</span> <span class="s2">"linear"</span>
+                <span class="n">r_sqr</span> <span class="o">=</span> <span class="n">reg_r_sqr</span>
+
+        <span class="c1"># Find model that fits data the best</span>
+        <span class="k">if</span> <span class="s2">"quad"</span> <span class="ow">in</span> <span class="n">curve_types</span><span class="p">:</span>
+            <span class="c1"># Prepare data for model</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">data</span><span class="p">[[</span><span class="s2">"X1"</span><span class="p">,</span> <span class="s2">"X1^2"</span><span class="p">]]</span>
+            <span class="n">y</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Y"</span><span class="p">]</span>
+
+            <span class="c1"># OLS regression</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">add_constant</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+            <span class="n">model</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">OLS</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">()</span>
+            <span class="n">reg_r_sqr</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">rsquared</span>
+
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&gt;</span> <span class="n">r_sqr</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">=</span> <span class="s2">"quad"</span>
+                <span class="n">r_sqr</span> <span class="o">=</span> <span class="n">reg_r_sqr</span>
+
+        <span class="k">if</span> <span class="s2">"cubic"</span> <span class="ow">in</span> <span class="n">curve_types</span><span class="p">:</span>
+            <span class="c1"># Prepare data for model</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^3"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">data</span><span class="p">[[</span><span class="s2">"X1"</span><span class="p">,</span> <span class="s2">"X1^2"</span><span class="p">,</span> <span class="s2">"X1^3"</span><span class="p">]]</span>
+            <span class="n">y</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Y"</span><span class="p">]</span>
+
+            <span class="c1"># OLS regression</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">add_constant</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+            <span class="n">model</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">OLS</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">()</span>
+            <span class="n">reg_r_sqr</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">rsquared</span>
+
+            <span class="c1"># Compute independent variable using model</span>
+            <span class="c1"># to see if curve is monotonic</span>
+            <span class="n">vals</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="n">c</span> <span class="o">=</span> <span class="n">Curve</span><span class="p">(</span><span class="n">eqp</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">eqp</span><span class="p">,</span> <span class="n">c_type</span><span class="o">=</span><span class="s2">"cubic"</span><span class="p">)</span>
+            <span class="n">c</span><span class="o">.</span><span class="n">coeff1</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">coeff2</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">coeff3</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span>
+            <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]:</span>
+                <span class="n">vals</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&gt;</span> <span class="n">r_sqr</span><span class="p">:</span>  <span class="c1"># and self.compute_grad(</span>
+                <span class="c1">#                data["X1"], vals, sign_val, threshold=0.05</span>
+                <span class="c1">#            ):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">=</span> <span class="s2">"cubic"</span>
+                <span class="n">r_sqr</span> <span class="o">=</span> <span class="n">reg_r_sqr</span>
+
+        <span class="k">if</span> <span class="s2">"bi_quad"</span> <span class="ow">in</span> <span class="n">curve_types</span><span class="p">:</span>
+            <span class="c1"># Prepare data for model</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X2^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1*X2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">data</span><span class="p">[[</span><span class="s2">"X1"</span><span class="p">,</span> <span class="s2">"X1^2"</span><span class="p">,</span> <span class="s2">"X2"</span><span class="p">,</span> <span class="s2">"X2^2"</span><span class="p">,</span> <span class="s2">"X1*X2"</span><span class="p">]]</span>
+            <span class="n">y</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Y"</span><span class="p">]</span>
+
+            <span class="c1"># OLS regression</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">add_constant</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+            <span class="n">model</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">OLS</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">()</span>
+            <span class="n">reg_r_sqr</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">rsquared</span>
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&lt;</span> <span class="mf">0.8</span><span class="p">:</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="s2">"Performance of the regression for </span><span class="si">{}</span><span class="s2"> is poor, r2: </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">r_sqr</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&gt;</span> <span class="n">r_sqr</span><span class="p">:</span>
+                <span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff5</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff6</span><span class="p">,</span>
+                <span class="p">)</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">=</span> <span class="s2">"bi_quad"</span>
+                <span class="n">r_sqr</span> <span class="o">=</span> <span class="n">reg_r_sqr</span>
+
+        <span class="k">if</span> <span class="s2">"bi_cub"</span> <span class="ow">in</span> <span class="n">curve_types</span><span class="p">:</span>
+            <span class="c1"># Prepare data for model</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^3"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X2^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X2^3"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1*X2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1^2*X2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1^2"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">]</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"X1*X2^2"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">]</span> <span class="o">*</span> <span class="n">data</span><span class="p">[</span><span class="s2">"X2^2"</span><span class="p">]</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span>
+                <span class="p">[</span>
+                    <span class="s2">"X1"</span><span class="p">,</span>
+                    <span class="s2">"X1^2"</span><span class="p">,</span>
+                    <span class="s2">"X2"</span><span class="p">,</span>
+                    <span class="s2">"X2^2"</span><span class="p">,</span>
+                    <span class="s2">"X1*X2"</span><span class="p">,</span>
+                    <span class="s2">"X1^3"</span><span class="p">,</span>
+                    <span class="s2">"X2^3"</span><span class="p">,</span>
+                    <span class="s2">"X1^2*X2"</span><span class="p">,</span>
+                    <span class="s2">"X1*X2^2"</span><span class="p">,</span>
+                <span class="p">]</span>
+            <span class="p">]</span>
+            <span class="n">y</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"Y"</span><span class="p">]</span>
+
+            <span class="c1"># OLS regression</span>
+            <span class="n">X</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">add_constant</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+            <span class="n">model</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">OLS</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">()</span>
+            <span class="n">reg_r_sqr</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">rsquared</span>
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&lt;</span> <span class="mf">0.8</span><span class="p">:</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="s2">"Performance of the regression for </span><span class="si">{}</span><span class="s2"> is poor, r2: </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">r_sqr</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">reg_r_sqr</span> <span class="o">&gt;</span> <span class="n">r_sqr</span><span class="p">:</span>
+                <span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff1</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff2</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff3</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff4</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff5</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff6</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff7</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff8</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff9</span><span class="p">,</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">coeff10</span><span class="p">,</span>
+                <span class="p">)</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="o">=</span> <span class="s2">"bi_cub"</span>
+                <span class="n">r_sqr</span> <span class="o">=</span> <span class="n">reg_r_sqr</span></div>
+
+
+<div class="viewcode-block" id="Curve.get_out_reference">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.get_out_reference">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_out_reference</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eqp</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Return the reference output of a curve.</span>
+
+<span class="sd">        :param eqp: Equipment</span>
+<span class="sd">        :return: Curve output at reference conditions</span>
+<span class="sd">        :rtype: float</span>
+
+<span class="sd">        """</span>
+        <span class="n">x_ref</span><span class="p">,</span> <span class="n">y_ref</span> <span class="o">=</span> <span class="n">eqp</span><span class="o">.</span><span class="n">get_ref_values</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">out_var</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">x_ref</span><span class="p">,</span> <span class="n">y_ref</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Curve.normalized">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.normalized">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">normalized</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">x_norm</span><span class="p">,</span> <span class="n">y_norm</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Normalize curve around the reference data points.</span>
+
+<span class="sd">        :param pandas.DataFrame data: DataFrame object with the following columns: 'X1', 'X1^2', 'X2', 'X2^2', 'X1*X2', 'Y'</span>
+<span class="sd">        :param float x_norm: First independent variable normalization points</span>
+<span class="sd">        :param float y_norm: Second independent variable normalization points</span>
+
+<span class="sd">        """</span>
+        <span class="c1"># Normalization point</span>
+        <span class="n">norm_out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">x_norm</span><span class="p">,</span> <span class="n">y_norm</span><span class="p">)</span>
+        <span class="n">data</span><span class="p">[</span><span class="s2">"Y"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span>
+            <span class="k">lambda</span> <span class="n">row</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"X1"</span><span class="p">],</span> <span class="n">row</span><span class="p">[</span><span class="s2">"X2"</span><span class="p">])</span> <span class="o">/</span> <span class="n">norm_out</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span>
+        <span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">regression</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="p">])</span></div>
+
+
+<div class="viewcode-block" id="Curve.convert_coefficients_to_ip">
+<a class="viewcode-back" href="../../Code%20Documentation.html#copper.curves.Curve.convert_coefficients_to_ip">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">convert_coefficients_to_ip</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Convert the curve to imperial units: the coefficients, limits, and reference values are converted so the output of the curve remains the same when temperatures are in deg. F. Independent variables which are not temperatures (e.g., part load ratio) do not change."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">units</span> <span class="o">!=</span> <span class="s2">"si"</span><span class="p">:</span>
+            <span class="k">return</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">to_ip</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">unit</span><span class="p">,</span> <span class="n">new_unit</span><span class="p">):</span>
+            <span class="c1"># Missing values, and values used when there are no limits, are not converted</span>
+            <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">abs</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="mi">999</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">value</span>
+            <span class="k">return</span> <span class="n">Units</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">unit</span><span class="p">)</span><span class="o">.</span><span class="n">conversion</span><span class="p">(</span><span class="n">new_unit</span><span class="p">)</span>
+
+        <span class="c1"># Both variables are temperatures for curves as a function of temperature. The first</span>
+        <span class="c1"># variable of part load curves with two variables is the leaving condenser temperature</span>
+        <span class="n">terms</span> <span class="o">=</span> <span class="n">CURVE_TERMS</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">type</span><span class="p">]</span>
+        <span class="n">has_two_vars</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">y_exp</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">y_exp</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">)</span>
+        <span class="n">y_is_temp</span> <span class="o">=</span> <span class="n">has_two_vars</span> <span class="ow">and</span> <span class="s2">"-f-t"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span>
+        <span class="n">x_is_temp</span> <span class="o">=</span> <span class="s2">"-f-t"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span> <span class="ow">or</span> <span class="p">(</span>
+            <span class="n">has_two_vars</span> <span class="ow">and</span> <span class="s2">"-f-plr"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">out_var</span>
+        <span class="p">)</span>
+
+        <span class="c1"># Substitute the temperatures in deg. C by their expression in deg. F, a + b * T</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">Units</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="s2">"degF"</span><span class="p">)</span><span class="o">.</span><span class="n">conversion</span><span class="p">(</span><span class="s2">"degC"</span><span class="p">)</span>
+        <span class="n">b</span> <span class="o">=</span> <span class="n">Units</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="s2">"degF"</span><span class="p">)</span><span class="o">.</span><span class="n">conversion</span><span class="p">(</span><span class="s2">"degC"</span><span class="p">)</span> <span class="o">-</span> <span class="n">a</span>
+        <span class="n">coeffs</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">x_exp</span><span class="p">,</span> <span class="n">y_exp</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">terms</span><span class="p">):</span>
+            <span class="n">x_poly</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">polypow</span><span class="p">(</span>
+                <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">]</span> <span class="k">if</span> <span class="n">x_is_temp</span> <span class="k">else</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="n">x_exp</span>
+            <span class="p">)</span>
+            <span class="n">y_poly</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">polynomial</span><span class="o">.</span><span class="n">polypow</span><span class="p">(</span>
+                <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">]</span> <span class="k">if</span> <span class="n">y_is_temp</span> <span class="k">else</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="n">y_exp</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">new_x_exp</span><span class="p">,</span> <span class="n">x_coeff</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">x_poly</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">new_y_exp</span><span class="p">,</span> <span class="n">y_coeff</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">y_poly</span><span class="p">):</span>
+                    <span class="n">factor</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">x_coeff</span> <span class="o">*</span> <span class="n">y_coeff</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">factor</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                        <span class="n">coeffs</span><span class="p">[(</span><span class="n">new_x_exp</span><span class="p">,</span> <span class="n">new_y_exp</span><span class="p">)]</span> <span class="o">+=</span> <span class="p">(</span>
+                            <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"coeff</span><span class="si">{</span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="o">*</span> <span class="n">factor</span>
+                        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">term</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">terms</span><span class="p">):</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"coeff</span><span class="si">{</span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">coeffs</span><span class="p">[</span><span class="n">term</span><span class="p">])</span>
+
+        <span class="c1"># Convert limits and reference values</span>
+        <span class="k">for</span> <span class="n">var</span><span class="p">,</span> <span class="n">is_temp</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">x_is_temp</span><span class="p">),</span> <span class="p">(</span><span class="s2">"y"</span><span class="p">,</span> <span class="n">y_is_temp</span><span class="p">)]:</span>
+            <span class="k">if</span> <span class="n">is_temp</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">att</span> <span class="ow">in</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="si">}</span><span class="s2">_min"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="si">}</span><span class="s2">_max"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"ref_</span><span class="si">{</span><span class="n">var</span><span class="si">}</span><span class="s2">"</span><span class="p">]:</span>
+                    <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">att</span><span class="p">,</span> <span class="n">to_ip</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">att</span><span class="p">),</span> <span class="s2">"degC"</span><span class="p">,</span> <span class="s2">"degF"</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">att</span><span class="p">,</span> <span class="n">unit</span><span class="p">,</span> <span class="n">new_unit</span> <span class="ow">in</span> <span class="p">[</span>
+            <span class="p">(</span><span class="s2">"ref_lwt"</span><span class="p">,</span> <span class="s2">"degC"</span><span class="p">,</span> <span class="s2">"degF"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"ref_ect"</span><span class="p">,</span> <span class="s2">"degC"</span><span class="p">,</span> <span class="s2">"degF"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"ref_lct"</span><span class="p">,</span> <span class="s2">"degC"</span><span class="p">,</span> <span class="s2">"degF"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"ref_evap_fluid_flow"</span><span class="p">,</span> <span class="s2">"m3/s"</span><span class="p">,</span> <span class="s2">"gpm"</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"ref_cond_fluid_flow"</span><span class="p">,</span> <span class="s2">"m3/s"</span><span class="p">,</span> <span class="s2">"gpm"</span><span class="p">),</span>
+        <span class="p">]:</span>
+            <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">att</span><span class="p">):</span>
+                <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">att</span><span class="p">,</span> <span class="n">to_ip</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">att</span><span class="p">),</span> <span class="n">unit</span><span class="p">,</span> <span class="n">new_unit</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">units</span> <span class="o">=</span> <span class="s2">"ip"</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020, Pacific Northwest National Laboratory.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
